@@ -111,7 +111,8 @@ export interface Latest {
   generated_at: string;
   asof: string;
   dates: string[];
-  market: { n225: MarketBlock; topix: MarketBlock | null; intraday?: Partial<Record<Horizon, Intraday>> };
+  /** bench＝要因分解・判定の物差し（topix。TOPIX が取れなかった日だけ n225） */
+  market: { n225: MarketBlock; topix: MarketBlock | null; intraday?: Partial<Record<Horizon, Intraday>>; bench?: 'topix' | 'n225' };
   events?: MarketEvent[];
   sectors: Sector[];
   stocks: Stock[];

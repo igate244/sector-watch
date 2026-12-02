@@ -68,15 +68,15 @@ def _parse_view(text: str) -> dict:
     return out
 
 
-def ask_one(g: news.Gemini, st: dict, n225_r20: float | None, asof: str) -> dict | None:
+def ask_one(g: news.Gemini, st: dict, market_r20: float | None, asof: str) -> dict | None:
     d20 = st["dec"].get("20") or {}
     prompt = (
         f"あなたは日本株を長く扱ってきたプロのトレーダーです。{asof} 時点で、"
         f"{st['name']}（東証 {st['code']}、{st['sector']}）を「いま買ってよいか」を判断してください。\n"
         f"まず Google 検索で、直近 1 ヶ月のニュース・適時開示・決算と業績予想、PER・PBR などの割安さ、"
         f"チャートの形（移動平均・直近の高値安値）を調べてから答えてください。\n"
-        f"手元のデータ: 株価 {st['last']:,} 円、20 営業日で {_pct(d20.get('r'))}（同じ期間の日経平均 {_pct(n225_r20)}）。"
-        f"内訳は 日経平均につられた分 {_pct(d20.get('m'))}・業種の分 {_pct(d20.get('s'))}・この銘柄だけの分 {_pct(d20.get('i'))}。"
+        f"手元のデータ: 株価 {st['last']:,} 円、20 営業日で {_pct(d20.get('r'))}（同じ期間の TOPIX {_pct(market_r20)}）。"
+        f"内訳は 市場全体（TOPIX）につられた分 {_pct(d20.get('m'))}・業種の分 {_pct(d20.get('s'))}・この銘柄だけの分 {_pct(d20.get('i'))}。"
         f"60 日高値から {_pct(st.get('dd60'))}。このアプリは「市場と業種につられた下げで、個別の悪材料は小さい＝買い候補」と見ています。\n"
         "この見立てが正しいかも含めて、検索で確かめられた事実を根拠に判断してください。\n"
         "次の形で、日本語で答えてください。前置きは不要です。\n"
@@ -135,7 +135,7 @@ def choose_top3(g: news.Gemini, items: list[dict], asof: str) -> dict | None:
     return {"top3": top[:3], "overall": (m.group(1).strip()[:120] if m else "")}
 
 
-def run(stocks: list[dict], n225_r20: float | None, asof: str, prev: dict | None) -> dict | None:
+def run(stocks: list[dict], market_r20: float | None, asof: str, prev: dict | None) -> dict | None:
     """夜の回に呼ぶ。キーがない・使い回しのときは前回の結果を返す。"""
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not key or os.environ.get("NEWS_MODE", "") == "reuse":
@@ -151,7 +151,7 @@ def run(stocks: list[dict], n225_r20: float | None, asof: str, prev: dict | None
     g = news.Gemini(key, model, n + 1, os.environ.get("PICKS_THINKING", "").strip() or "medium")
     items = []
     for st in targets:
-        r = ask_one(g, st, n225_r20, asof)
+        r = ask_one(g, st, market_r20, asof)
         if r:
             items.append(r)
     if not items:

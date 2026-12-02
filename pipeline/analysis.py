@@ -1,8 +1,8 @@
 """
 要因分解と判定。考え方は docs/DESIGN.md の「6. 要因分解の計算」を参照。
 
-  市場要因     M = β_i × R_日経
-  セクター要因 S = R_セクター(i を除いた中央値) − β_セクター × R_日経
+  市場要因     M = β_i × R_TOPIX
+  セクター要因 S = R_セクター(i を除いた中央値) − β_セクター × R_TOPIX
   個別要因     I = R_i − M − S
 """
 
@@ -33,7 +33,7 @@ RISE_MAX_R60 = 0.50         # 必須: 60 日でこれ以上は「もう走った
 RISE_BREAK_DAYS = 3         # 加点: 直近この日数のうちに 60 日高値を更新
 RISE_SQUEEZE_PCTL = 0.25    # 加点: 直近 10 日のバンド幅の最小が、過去 120 日の下位 25% 以内
 RISE_VOL_RATIO = 1.5        # 加点: 直近 3 日の出来高が 50 日平均のこの倍以上
-# 判定: 「60 日高値を更新」と「直前に値幅が収縮」の両方（VCP に近い形）。出来高・日経比・セクターは参考として表示。
+# 判定: 「60 日高値を更新」と「直前に値幅が収縮」の両方（VCP に近い形）。出来高・TOPIX比・セクターは参考として表示。
 # 公開中の 60 銘柄・直近約 100 営業日で試したところ、5 条件のうち 3 つ以上、のような数で決めるより
 # この 2 つの組み合わせのほうが、その後の日経比が良かった（10 日後の中央値 +1.3%、全体は +0.6%）。
 
@@ -45,7 +45,7 @@ def _f(x: float | None, nd: int = 4) -> float | None:
 
 
 def align(closes: dict[str, pd.Series], market: pd.Series) -> pd.DataFrame:
-    """日経平均の営業日に揃える。売買のなかった日は前日の終値で埋める（最大 5 日）。"""
+    """物差し（TOPIX）の営業日（＝日経平均の営業日）に揃える。売買のなかった日は前日の終値で埋める（最大 5 日）。"""
     idx = market.index
     return pd.DataFrame({t: s.reindex(idx).ffill(limit=5) for t, s in closes.items()}, index=idx)
 
@@ -102,7 +102,7 @@ def classify(d20: dict | None, d5: dict | None, dd60: float | None) -> tuple[str
         if d5 and d5["r"] <= WATCH_R5:
             return "watch", f"直近 5 日で {pct(d5['r'])}。20 日で見るとまだ大きな下げではない"
         return "none", ""
-    head = f"20 日で {pct(r)}（日経 {pct(m)}・セクター {pct(s)}・個別 {pct(i)}）"
+    head = f"20 日で {pct(r)}（TOPIX {pct(m)}・セクター {pct(s)}・個別 {pct(i)}）"
     if i <= IND_CAUTION and i < common:
         return "caution", f"{head}。下げの主因は個別要因"
     if dropping and common <= COMMON_MAX and i > IND_FLOOR_FOR_BUY:
@@ -117,7 +117,7 @@ def rise_check(s: pd.Series, vol: pd.Series | None, rel20: float | None,
     """上がり始め（初動）の条件を調べる。必須条件を満たさなければ None。
 
     s: 終値（日経平均の営業日にそろえたもの）、vol: 出来高（なければ None）
-    rel20: 20 日の騰落率 − 日経平均、sector_rel20: セクター平均の 20 日 − 日経平均
+    rel20: 20 日の騰落率 − TOPIX、sector_rel20: セクター平均の 20 日 − TOPIX
     """
     v = s.dropna()
     if len(v) < 130:
@@ -155,9 +155,9 @@ def rise_check(s: pd.Series, vol: pd.Series | None, rel20: float | None,
             vr = float(vv.iloc[-3:].mean()) / base if base > 0 else None
             if vr is not None and vr >= RISE_VOL_RATIO:
                 hits.append(f"出来高 {vr:.1f} 倍")
-    # 4. 日経平均より強い
+    # 4. 市場（TOPIX）より強い
     if rel20 is not None and rel20 > 0:
-        hits.append("日経平均より強い")
+        hits.append("TOPIXより強い")
     # 5. セクターも強い
     if sector_rel20 is not None and sector_rel20 > 0:
         hits.append("セクターも強い")
@@ -179,7 +179,7 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
 
     betas = {t: beta(rets[t], mret) for t in px.columns}
     rm20 = period_return(market, 20)
-    # セクター平均の 20 日（日経平均との差）。初動の「セクターも強い」に使う
+    # セクター平均の 20 日（TOPIX との差）。初動の「セクターも強い」に使う
     sector_rel: dict[str, float | None] = {}
     for name, members in sectors.items():
         r = compound(rets[members].mean(axis=1, skipna=True), 20)

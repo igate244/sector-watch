@@ -33,7 +33,7 @@ export default function SectorDetail({ state, name, nav }: { state: DataState; n
           <Card title={`${PERIOD_LABEL[p]}の内訳`}>
             {decOf(s, p) ? <DecompBars d={decOf(s, p)} /> : <Empty>内訳は 3ヶ月 までです（6ヶ月・1年は騰落率だけ）</Empty>}
             <p className="muted small">
-              日経平均の分 ＝ セクターの感応度 β（{s.beta}）× 日経平均の騰落率。残りがセクター固有の動き。
+              TOPIX の分 ＝ セクターの感応度 β（{s.beta}）× TOPIX の騰落率。残りがセクター固有の動き。
             </p>
           </Card>
 

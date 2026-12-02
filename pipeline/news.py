@@ -158,7 +158,7 @@ def judge_stock(g: Gemini, st: dict, market_r20: float | None, asof: str) -> dic
     prompt = (
         f"Google 検索で「{st['name']} 株価」「{st['name']} 決算」などを調べて答えてください。\n"
         f"{st['name']}（東証 {st['code']}、{st['sector']}）の株価は {asof} までの 20 営業日で {pct(d['r'])}。"
-        f"同じ期間の日経平均は {pct(market_r20)}。手元の計算では、市場要因 {pct(d['m'])}・"
+        f"同じ期間の TOPIX は {pct(market_r20)}。手元の計算では、市場要因 {pct(d['m'])}・"
         f"セクター要因 {pct(d['s'])}・個別要因 {pct(d['i'])}。\n"
         "直近 3 週間に、この会社固有の悪材料（決算の悪化・業績予想の下方修正・不祥事・格下げ・"
         "公募増資・主要顧客の喪失・訴訟など）があったかを、検索で見つかった記事を根拠に判断してください。"
@@ -196,7 +196,7 @@ def judge_rise(g: Gemini, st: dict, market_r20: float | None, asof: str) -> dict
     prompt = (
         f"Google 検索で「{st['name']} 株価」「{st['name']} 決算」「{st['name']} 上方修正」などを調べて答えてください。\n"
         f"{st['name']}（東証 {st['code']}、{st['sector']}）の株価は {asof} までの 20 営業日で {pct(d['r'] if d else None)}"
-        f"（日経平均は {pct(market_r20)}）で、60 日高値圏にある。手元の計算で当てはまった条件: {hits}。\n"
+        f"（TOPIX は {pct(market_r20)}）で、60 日高値圏にある。手元の計算で当てはまった条件: {hits}。\n"
         "直近 1 ヶ月に、この会社固有の好材料（決算の上振れ・業績予想の上方修正・大型受注・新製品・"
         "提携・自社株買い・増配・格上げなど）があったかを、検索で見つかった記事を根拠に判断してください。"
         "記事で確認できないことは「なし」とします。あわせて、上昇に水を差しそうな悪材料があれば材料に書いてください。\n"

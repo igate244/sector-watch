@@ -20,7 +20,7 @@ on:
         default: true
 
 permissions:
-  contents: read
+  contents: write   # 夜の判定の履歴（history/signals.csv）をコミットするため
   pages: write
   id-token: write
 
@@ -56,7 +56,26 @@ jobs:
           NEWS_FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '1' || '' }}
           RUN_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'news' }}
           PREV_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/data/latest.json
+          # 夜の回（定時・手動）は判定を history/signals.csv に残す。push のときは残さない
+          SAVE_HISTORY: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: python -m pipeline.run --out web/public/data
+
+      - name: 判定の履歴をコミット
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ -z "$(git status --porcelain history/)" ]; then
+            echo "履歴の変更なし"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add history/
+          git commit -m "判定の履歴を追加（$(date +%F)） [skip ci]"
+          # 計算中に main が進んでいたら、その上に載せ直して push する
+          for i in 1 2 3; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          echo "::warning::履歴を push できませんでした（次の夜の回で同じ日の分は入りません）"
 
       - uses: actions/setup-node@v5
         if: steps.calc.outputs.skip != 'true'   # データが古くて見送ったときは何もしない

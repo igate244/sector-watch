@@ -58,7 +58,7 @@ export default function SignalsScreen({
           {kind === 'buy' && <PicksCard d={d} nav={nav} />}
           <Card>
             <p className="note">
-              {kind === 'buy' && '20 日の下げの大半が、日経平均とセクター（業種）につられたもの。珍しい下げの順。'}
+              {kind === 'buy' && '20 日の下げの大半が、地合い（TOPIX）とセクター（業種）につられたもの。珍しい下げの順。'}
               {kind === 'rise' && '値幅が縮んだもみ合いのあと、60 日高値を抜けた銘柄。だましも多いので、抜けた高値を割ったら撤退が前提。'}
               {kind === 'caution' && '20 日の下げのうち、個別の分（その銘柄だけの理由）が大きいもの。悪材料に注意。'}
             </p>

@@ -124,7 +124,7 @@ export function askGemini(prompt: string) {
 /** 銘柄について「いま買ってよいか」をプロのトレーダーの目で聞く質問文。アプリの数字を材料として渡す */
 export function promptForStock(
   s: Stock,
-  ctx: { sectorRel20: number | null; n225r20: number | null; held: { qty: number; avg: number } | null },
+  ctx: { sectorRel20: number | null; marketR20: number | null; held: { qty: number; avg: number } | null },
 ): string {
   const p = (x: number | null | undefined) => (x == null ? '不明' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
   const d20 = s.dec['20'];
@@ -132,13 +132,13 @@ export function promptForStock(
   const facts = [
     `銘柄: ${s.name}（東証 ${s.code}）／セクター: ${s.sector}`,
     `株価: ${s.last.toLocaleString('ja-JP')} 円（${s.asof} 終値）、前日比 ${p(s.dec['1']?.r)}`,
-    `5 日の騰落率 ${p(d5?.r)}／20 日 ${p(d20?.r)}（同じ 20 日の日経平均 ${p(ctx.n225r20)}）`,
+    `5 日の騰落率 ${p(d5?.r)}／20 日 ${p(d20?.r)}（同じ 20 日の TOPIX ${p(ctx.marketR20)}）`,
     d20
-      ? `20 日の内訳: 日経平均につられた分 ${p(d20.m)}・業種（セクター）の分 ${p(d20.s)}・この銘柄だけの分 ${p(d20.i)}`
+      ? `20 日の内訳: 市場全体（TOPIX）につられた分 ${p(d20.m)}・業種（セクター）の分 ${p(d20.s)}・この銘柄だけの分 ${p(d20.i)}`
       : '',
     `60 日高値から ${p(s.dd60)}／1 年の値幅の中での位置 ${s.pos1y == null ? '不明' : `${Math.round(s.pos1y * 100)}%（0%＝1 年の安値、100%＝高値）`}`,
-    `日経平均への感応度 β ${s.beta}／20 日の下げの珍しさ（標準化） ${s.z20 ?? '不明'}`,
-    `セクター平均の 20 日の日経比 ${p(ctx.sectorRel20)}`,
+    `TOPIX への感応度 β ${s.beta}／20 日の下げの珍しさ（標準化） ${s.z20 ?? '不明'}`,
+    `セクター平均の 20 日の TOPIX 比 ${p(ctx.sectorRel20)}`,
     `このアプリの判定: ${SIGNAL_JA[s.signal.label] ?? s.signal.label}${s.signal.reason ? `（${s.signal.reason}）` : ''}`,
     s.rise?.hits?.length ? `上がり始めの条件で当てはまったもの: ${s.rise.hits.join('・')}` : '',
     s.earnings?.next ? `次の決算: ${s.earnings.next}${s.earnings.next_est ? '（目安・未発表）' : ''}` : '',
@@ -203,7 +203,7 @@ function heldFacts(h: HeldInfo): string {
   return [
     `${s.name}（東証 ${s.code}・${s.sector}）`,
     `私の保有 ${h.qty.toLocaleString('ja-JP')} 株・平均取得 ${Math.round(h.avg).toLocaleString('ja-JP')} 円（${h.firstBuy} から）→ 現在 ${s.last.toLocaleString('ja-JP')} 円（${s.asof}）、損益 ${pctS(s.last / h.avg - 1)}`,
-    `前日比 ${pctS(s.dec['1']?.r)}／20 日 ${pctS(d20?.r)}（内訳: 日経平均の分 ${pctS(d20?.m)}・業種の分 ${pctS(d20?.s)}・この銘柄だけの分 ${pctS(d20?.i)}）／60 日高値から ${pctS(s.dd60)}`,
+    `前日比 ${pctS(s.dec['1']?.r)}／20 日 ${pctS(d20?.r)}（内訳: TOPIX の分 ${pctS(d20?.m)}・業種の分 ${pctS(d20?.s)}・この銘柄だけの分 ${pctS(d20?.i)}）／60 日高値から ${pctS(s.dd60)}`,
     `アプリの判定: ${SIGNAL_JA[s.signal.label] ?? s.signal.label}${s.signal.reason ? `（${s.signal.reason}）` : ''}`,
     s.earnings?.next ? `次の決算: ${s.earnings.next}${s.earnings.next_est ? '（目安）' : ''}` : '',
   ]

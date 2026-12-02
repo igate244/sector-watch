@@ -101,9 +101,55 @@ def test_picks_parse():
     assert secs.count("X") <= 3 and secs.count("Y") <= 3 and len(secs) == 6, secs
 
 
+def test_history():
+    """毎晩の判定の履歴: 判定なしは書かない・同じ日付は入れ替える・Gemini の見立てと上位 3 を残す"""
+    from . import history
+    st = [
+        {"code": "8035", "name": "東京エレクトロン", "sector": "半導体・電子部品", "last": 30000.0, "z20": -2.31,
+         "signal": {"label": "buy", "reason": "", "days": 3}, "dec": {"20": {"r": -0.12, "m": -0.05, "s": -0.04, "i": -0.03}},
+         "news": {"by": "gemini", "asof": "2026-12-02", "bad_news": False}},
+        {"code": "7203", "name": "トヨタ", "sector": "自動車", "last": 3000.0, "z20": 0.1,
+         "signal": {"label": "none", "reason": ""}, "dec": {"20": {"r": 0.01, "m": 0.0, "s": 0.0, "i": 0.01}}},
+        {"code": "6503", "name": "三菱電機", "sector": "重電", "last": 4000.0, "z20": -1.0,
+         "signal": {"label": "caution", "reason": ""}, "dec": {"20": None},
+         "news": {"by": "gemini", "asof": "2026-12-01", "bad_news": True}},  # 前の日の確認は空欄にする
+    ]
+    pk = {"asof": "2026-12-02", "items": [{"code": "8035", "view": "様子見", "conf": 3}], "top3": [{"code": "8035", "reason": ""}]}
+    rows = history.rows("2026-12-02", st, pk, "topix")
+    assert [r["code"] for r in rows] == ["8035", "6503"], rows
+    r = rows[0]
+    assert (r["signal"], r["days"], r["news_bad"], r["pick_view"], r["pick_conf"], r["top3"], r["bench"]) == \
+        ("buy", "3", "0", "様子見", "3", "1", "topix"), r
+    assert rows[1]["news_bad"] == "" and rows[1]["r20"] == "", rows[1]
+    # 前の日の見立ては今日の行に入れない
+    assert history.rows("2026-12-03", st, pk, "topix")[0]["pick_view"] == ""
+    text = history.merge("", rows)
+    text = history.merge(text, history.rows("2026-12-03", st[:1], None, "topix"))
+    text = history.merge(text, rows[:1])  # 同じ日をもう一度 → 入れ替え（三菱電機の行は消える）
+    lines = text.strip().split("\n")
+    assert lines[0].startswith("date,code,name"), lines[0]
+    assert [ln.split(",")[:2] for ln in lines[1:]] == [["2026-12-02", "8035"], ["2026-12-03", "8035"]], lines
+
+
+def test_benchmark():
+    """物差しは TOPIX。取れないときだけ日経平均に戻し、注意書きを出す"""
+    from . import run
+    n = pd.Series(np.linspace(40000, 41000, 300), index=idx)
+    t = pd.Series(np.linspace(2800, 2900, 298), index=idx[:-2])  # 最新 2 日が欠けている
+    notes: list[str] = []
+    b, name = run.benchmark(n, t, notes)
+    assert name == "topix" and b.index.equals(n.index) and b.iloc[-1] == t.iloc[-1] and not notes
+    b, name = run.benchmark(n, None, notes)
+    assert name == "n225" and b is n and len(notes) == 1
+
+
 if __name__ == "__main__":
     main()
     test_earnings_estimate_not_promoted()
     print("決算の目安: OK")
     test_picks_parse()
     print("Gemini の見立ての読み取り: OK")
+    test_history()
+    print("判定の履歴: OK")
+    test_benchmark()
+    print("物差し（TOPIX）: OK")

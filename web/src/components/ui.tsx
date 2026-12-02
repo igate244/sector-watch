@@ -38,13 +38,13 @@ export function sinceText(s: { since?: string; days?: number; capped?: boolean }
 }
 
 /**
- * 要因分解の棒。0 を中心に、日経・セクター・個別の 3 本と合計を並べる。
+ * 要因分解の棒。0 を中心に、市場（TOPIX）・セクター・個別の 3 本と合計を並べる。
  * 3 本を足すと合計になる。棒の色は向き（赤＝押し上げ、青＝押し下げ）。
  */
 export function DecompBars({ d, scale }: { d: Dec | null; scale?: number }) {
   if (!d) return <p className="muted small">データが足りません</p>;
   const rows: [string, number, string][] = [
-    ['日経平均', d.m, 'm'],
+    ['TOPIX', d.m, 'm'],
     ['セクター', d.s, 's'],
     ...(d.i !== undefined ? ([['個別', d.i, 'i']] as [string, number, string][]) : []),
   ];
@@ -91,14 +91,14 @@ export function DecompBars({ d, scale }: { d: Dec | null; scale?: number }) {
   );
 }
 
-/** 内訳を 1 行で。リストの中で使う。● の色はチャートの線と同じ（灰＝日経、橙＝セクター、黒＝個別） */
+/** 内訳を 1 行で。リストの中で使う。● の色はチャートの線と同じ（灰＝市場、橙＝セクター、黒＝個別） */
 export function DecompInline({ d }: { d: Dec | null }) {
   if (!d) return null;
   return (
     <span className="factor-line" aria-label="騰落率の内訳">
       <span>
         <i className="fdot fdot-m" aria-hidden />
-        日経<b>{signed(d.m)}</b>
+        TOPIX<b>{signed(d.m)}</b>
       </span>
       <span>
         <i className="fdot fdot-s" aria-hidden />

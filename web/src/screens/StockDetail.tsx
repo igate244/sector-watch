@@ -115,11 +115,11 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
           className="ask-pro"
           onClick={() => {
             const sec = d.sectors.find((x) => x.name === s.sector);
-            const n20 = d.market.n225.ret['20'];
+            const n20 = (d.market.bench !== 'n225' && d.market.topix ? d.market.topix : d.market.n225).ret['20'];
             askGemini(
               promptForStock(s, {
                 sectorRel20: sec?.dec['20'] && n20 != null ? sec.dec['20'].r - n20 : null,
-                n225r20: n20,
+                marketR20: n20,
                 held: pos && pos.qty > 0 ? { qty: pos.qty, avg: pos.avg } : null,
               }),
             );
@@ -185,7 +185,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
           <tbody>
             {(['r', 'm', 's', 'i'] as const).map((k) => (
               <tr key={k}>
-                <th scope="row">{{ r: '騰落率', m: '日経', s: 'セクター', i: '個別' }[k]}</th>
+                <th scope="row">{{ r: '騰落率', m: 'TOPIX', s: 'セクター', i: '個別' }[k]}</th>
                 {HORIZONS.map((x) => (
                   <td key={x}>{k === 'r' ? <Pct v={s.dec[x]?.r} /> : signed(s.dec[x]?.[k] ?? null)}</td>
                 ))}

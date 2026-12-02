@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from . import analysis, events, news, picks, prices, track, watchlist
+from . import analysis, events, history, news, picks, prices, track, watchlist
 
 ORDER = {"buy": 0, "caution": 1, "rise": 2, "watch": 3, "none": 4}
 
@@ -43,6 +43,19 @@ def load_prev(out: Path) -> dict:
     except Exception as exc:  # noqa: BLE001
         print(f"[prev] 前回の結果を読めませんでした: {exc}")
     return {}
+
+
+def benchmark(market: pd.Series, topix: pd.Series | None, notes: list[str]) -> tuple[pd.Series, str]:
+    """地合いの物差し。TOPIX（1306 ETF）を日経平均の営業日にそろえて返す。取れないときだけ日経平均。"""
+    if topix is not None and len(topix) >= 250:
+        b = topix.reindex(market.index).ffill(limit=5)
+        if pd.notna(b.iloc[-1]):
+            if topix.index[-1] < market.index[-1]:
+                print(f"[bench] TOPIX は {topix.index[-1]:%Y-%m-%d} まで。それより後は前の値で埋めます")
+            return b, "topix"
+    notes.append("TOPIX（1306）が取れなかったので、今回は日経平均を物差しにして判定しました")
+    print("[bench] TOPIX が取れなかったので日経平均を物差しにします")
+    return market, "n225"
 
 
 def attach_news(stocks: list[dict], prev: dict, asof: str, market_r20: float | None,
@@ -162,6 +175,10 @@ def main() -> None:
             market = prices.fill_recent_closes(prices.N225, market, cut)
     if topix is not None and topix.index[-1] < market.index[-1]:
         topix = prices.fill_recent_closes(prices.TOPIX_ETF, topix, cut)
+    # 地合いの物差し（要因分解・判定・成績の基準）は TOPIX（1306 ETF）。日経平均は半導体の値がさ株の比重が大きく、
+    # 半導体が下げると日経も下げて「地合いにつられた下げ」に数えられてしまうため（2026-12 に日経平均から替えた）。
+    # 営業日のそろえ方（カレンダー）と「データが古くないか」の確認は、これまでどおり日経平均で行う
+    bench, bench_name = benchmark(market, topix, notes)
     prev = load_prev(out)
     prev_asof = prev.get("asof", "")
     # 公開中のものが場中に作られた（＝途中の値）なら、それより古くなっても上書きしてよい
@@ -191,11 +208,12 @@ def main() -> None:
         if r["code"] + ".T" not in closes:
             notes.append(f"{r['code']} {r['name']} の株価が取れませんでした（上場廃止・コード違いの可能性）")
 
-    res = analysis.analyze(rows, closes, market, volumes)
+    res = analysis.analyze(rows, closes, bench, volumes)
     idx = market.index[-250:]
     asof = market.index[-1].strftime("%Y-%m-%d")
     n225 = analysis.market_block("日経平均", market, market.index)
     topix_block = analysis.market_block("TOPIX（1306 ETF）", topix, market.index) if topix is not None else None
+    bench_r20 = (topix_block if bench_name == "topix" and topix_block else n225)["ret"]["20"]
 
     # 分足（1 日＝5 分足、5 日＝15 分足、20 日＝60 分足）。市場カードと銘柄詳細のチャート用。取れなくても続ける
     intraday: dict = {}
@@ -238,13 +256,13 @@ def main() -> None:
 
 
     # 銘柄ごとのニュース確認は夜の回だけ（昼・夕方は前回の結果を使う）
-    attach_news(res["stocks"], prev, asof, n225["ret"]["20"], g if mode == "news" else None)
+    attach_news(res["stocks"], prev, asof, bench_r20, g if mode == "news" else None)
 
     # Gemini の見立て（買い候補の上位 10 を 1 つずつ＋上位 3 を選ぶ）。夜の回だけ
     pk = prev.get("picks")
     if mode == "news":
         try:
-            pk = picks.run(res["stocks"], n225["ret"]["20"], asof, pk)
+            pk = picks.run(res["stocks"], bench_r20, asof, pk)
         except Exception as exc:  # noqa: BLE001
             print(f"[picks] 失敗: {exc}")
 
@@ -263,7 +281,7 @@ def main() -> None:
     # ついでに「今の判定がいつから続いているか」を各銘柄に付ける
     tr = None
     try:
-        tr = track.backtest(rows, closes, market, volumes)
+        tr = track.backtest(rows, closes, bench, volumes)
     except Exception as exc:  # noqa: BLE001
         print(f"[track] 失敗: {exc}")
     since = (tr or {}).pop("since", {}) if tr else {}
@@ -280,7 +298,8 @@ def main() -> None:
         "generated_at": datetime.now(news.JST).strftime("%Y-%m-%dT%H:%M+09:00"),
         "asof": asof,
         "dates": [d.strftime("%Y-%m-%d") for d in idx],
-        "market": {"n225": n225, "topix": topix_block, "intraday": intraday},
+        # bench＝要因分解・判定の物差し（topix。取れなかった日だけ n225）
+        "market": {"n225": n225, "topix": topix_block, "intraday": intraday, "bench": bench_name},
         "sectors": res["sectors"],
         "stocks": res["stocks"],
         "events": schedule,
@@ -304,6 +323,12 @@ def main() -> None:
             "elapsed_sec": round(time.time() - started, 1),
         },
     }
+    # 夜の判定を履歴に残す（Actions がリポジトリの history/signals.csv にコミットする）。SAVE_HISTORY=1 のときだけ
+    if os.environ.get("SAVE_HISTORY") == "1" and mode == "news":
+        try:
+            history.save(history.rows(asof, res["stocks"], pk, bench_name))
+        except Exception as exc:  # noqa: BLE001
+            print(f"[history] 失敗: {exc}")
     (out / "latest.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     codes = sorted([c, n] for c, n in names.items())
     write_stock_intraday(out, rows, intra_raw, asof)

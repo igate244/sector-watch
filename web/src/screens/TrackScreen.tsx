@@ -12,7 +12,7 @@ const ROWS: ['buy' | 'rise' | 'caution' | 'watch', string][] = [
   ['watch', '様子見'],
 ];
 
-/** 成績: 過去の毎日に今の判定をやり直し、判定が出た日から 5・20 日後に日経平均より上がったかを数える */
+/** 成績: 過去の毎日に今の判定をやり直し、判定が出た日から 5・20 日後に TOPIX より上がったかを数える */
 export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav }) {
   const d = state.data;
   const t = useTrack(d?.asof);
@@ -46,7 +46,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
           <Card title="判定ごとの成績">
             <p className="note">
               {t.from && `${Number(t.from.slice(5, 7))}/${Number(t.from.slice(8, 10))}`} からの {t.days} 営業日に今の判定をやり直し、判定が
-              <strong>新しく出た日</strong>から {h} 日後に<strong>日経平均より上がったか</strong>を数えた。
+              <strong>新しく出た日</strong>から {h} 日後に<strong>TOPIX より上がったか</strong>を数えた。
             </p>
             <Scale rows={ROWS.map(([k, name]) => ({ name, k, s: t.signals[k]?.[h] ?? null }))} base={t.base[h]} />
             <div className="tr-table">
@@ -64,7 +64,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
               <StatRow name="全銘柄（基準）" s={t.base[h]} base={null} isBase />
             </div>
             <p className="note" style={{ marginTop: 8 }}>
-              勝率＝日経平均より上がった割合。平均・真ん中＝日経比（銘柄の騰落率 − 日経平均の騰落率）。
+              勝率＝TOPIX より上がった割合。平均・真ん中＝TOPIX 比（銘柄の騰落率 − TOPIX の騰落率）。
               基準より良ければ、その判定に意味がある可能性。回数が少ないうちは偶然の差が大きい。
             </p>
           </Card>
