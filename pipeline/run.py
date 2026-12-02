@@ -53,8 +53,10 @@ def benchmark(market: pd.Series, topix: pd.Series | None, notes: list[str]) -> t
             if topix.index[-1] < market.index[-1]:
                 print(f"[bench] TOPIX は {topix.index[-1]:%Y-%m-%d} まで。それより後は前の値で埋めます")
             return b, "topix"
-    notes.append("TOPIX（1306）が取れなかったので、今回は日経平均を物差しにして判定しました")
-    print("[bench] TOPIX が取れなかったので日経平均を物差しにします")
+    why = "取れなかった" if topix is None else (
+        f"{len(topix)} 日分（{topix.index[0]:%Y-%m-%d}〜{topix.index[-1]:%Y-%m-%d}）しかなかった")
+    notes.append(f"TOPIX（1306）が{why}ので、今回は日経平均を物差しにして判定しました")
+    print(f"[bench] TOPIX が{why}ので日経平均を物差しにします")
     return market, "n225"
 
 

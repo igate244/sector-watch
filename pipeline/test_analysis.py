@@ -139,6 +139,11 @@ def test_benchmark():
     notes: list[str] = []
     b, name = run.benchmark(n, t, notes)
     assert name == "topix" and b.index.equals(n.index) and b.iloc[-1] == t.iloc[-1] and not notes
+    # 10 分割が株価に反映されていなくても、前の値を割り戻してつなぐ
+    from . import prices
+    raw = pd.Series([3000.0, 3030.0, 303.0, 306.0], index=idx[:4])
+    fixed = prices.fix_splits(raw)
+    assert list(fixed.round(1)) == [300.0, 303.0, 303.0, 306.0], list(fixed)
     b, name = run.benchmark(n, None, notes)
     assert name == "n225" and b is n and len(notes) == 1
 

@@ -57,6 +57,21 @@ def _drop_glitches(s: pd.Series) -> pd.Series:
     return s.loc[s.index >= bad[bad].index[-1]]
 
 
+def fix_splits(s: pd.Series) -> pd.Series:
+    """ETF などで分割・併合が株価に反映されていないとき、それより前の値を割り戻してつなぐ。
+    1 日で 3 倍超・3 分の 1 未満の動きは指数連動の ETF ではありえないので、分割とみなす（TOPIX の物差し用）。"""
+    if len(s) < 2:
+        return s
+    s = s.copy()
+    ratio = s / s.shift(1)
+    for day in ratio[(ratio > 3) | (ratio < 1 / 3)].index:
+        k = float(s.shift(1).loc[day] / s.loc[day])   # 分割前 ÷ 分割後（10 分割なら約 10）
+        k = round(k) if k >= 1 else 1 / round(1 / k)
+        s.loc[s.index < day] = s.loc[s.index < day] / k
+        print(f"[prices] {day:%Y-%m-%d} に分割（{k:g}）があったとみなし、それより前の値を割り戻しました")
+    return s
+
+
 def download_closes(tickers: list[str], period: str = "2y",
                     volumes: dict[str, pd.Series] | None = None) -> dict[str, pd.Series]:
     """終値（分割・配当調整済み）をまとめて取る。取れなかった銘柄は 1 回だけ取り直す。
@@ -94,7 +109,8 @@ def download_closes(tickers: list[str], period: str = "2y",
         for t in closes.columns:
             s = closes[t].dropna()
             s = s[s > 0]
-            s = _drop_glitches(s)
+            # TOPIX の ETF は物差しに 1 年以上の値が要るので、分割は切り捨てずにつなぐ
+            s = fix_splits(s) if str(t) == TOPIX_ETF else _drop_glitches(s)
             if len(s) < 30:
                 continue
             idx = pd.to_datetime(s.index)
