@@ -25,6 +25,12 @@ COMMON_MAX = -0.03          # 買い候補: 市場＋セクター要因がこれ
 IND_FLOOR_FOR_BUY = -0.04   # 買い候補: 個別要因がこれより浅い
 IND_CAUTION = -0.05         # 要注意: 個別要因がこれ以下で、市場＋セクター要因より大きい
 WATCH_R5 = -0.04            # 様子見: 5 日でこれ以下
+# 入りと抜けに幅を持たせる（前の日に買い候補・要注意だった銘柄は、少し戻っただけでは外さない）。
+# しきい値の境目で毎日入れ替わり、同じ銘柄が何度も「新しく」出ていたため（2026-12）
+# 120 日のやり直しで、幅を広げる（−4%/−2%）ほど 5 日後の成績が少し落ちたので、狭めの幅にした
+BUY_EXIT_R20 = -0.05        # 買い候補を続ける: 20 日の下げがこれ以下のあいだ（入るのは DROP_R20 = −6%）
+BUY_EXIT_COMMON = -0.03     # 買い候補を続ける: 市場＋セクター要因がこれ以下のあいだ（入るのと同じ）
+CAUTION_EXIT = -0.045       # 要注意を続ける: 個別要因がこれ以下のあいだ（入るのは IND_CAUTION = −5%）
 
 # 初動候補（上がり始め）。docs/DESIGN.md の「7. 初動候補」を参照
 RISE_NEAR_HIGH = -0.03      # 必須: 60 日高値からこれ以内（高値圏）
@@ -90,8 +96,24 @@ def pct(x: float | None) -> str:
     return "—" if x is None else f"{x * 100:+.1f}%"
 
 
-def classify(d20: dict | None, d5: dict | None, dd60: float | None) -> tuple[str, str]:
-    """戻り値は（判定, 理由）。判定は buy / caution / watch / none（初動候補 rise は analyze で別に付ける）。"""
+def classify(d20: dict | None, d5: dict | None, dd60: float | None,
+             prev: str | None = None) -> tuple[str, str]:
+    """戻り値は（判定, 理由）。判定は buy / caution / watch / none（初動候補 rise は analyze で別に付ける）。
+    prev は前の営業日の判定。買い候補・要注意は、入るより緩い条件で続ける（入りと抜けに幅）。"""
+    label, reason = _classify(d20, d5, dd60)
+    if not d20 or prev not in ("buy", "caution") or label == prev:
+        return label, reason
+    r, m, s, i = d20["r"], d20["m"], d20["s"], d20["i"]
+    head = f"20 日で {pct(r)}（TOPIX {pct(m)}・セクター {pct(s)}・個別 {pct(i)}）"
+    if prev == "caution" and label != "buy" and i <= CAUTION_EXIT and i < m + s:
+        return "caution", f"{head}。下げの主因は個別要因（個別が {pct(CAUTION_EXIT)} より戻るまで続ける）"
+    if prev == "buy" and label in ("watch", "none") and r <= BUY_EXIT_R20 and m + s <= BUY_EXIT_COMMON \
+            and i > IND_FLOOR_FOR_BUY:
+        return "buy", f"{head}。下げの大半は地合いとセクターにつられたもの（{pct(BUY_EXIT_R20)} より戻るまで続ける）"
+    return label, reason
+
+
+def _classify(d20: dict | None, d5: dict | None, dd60: float | None) -> tuple[str, str]:
     if not d20:
         return "none", ""
     r, m, s, i = d20["r"], d20["m"], d20["s"], d20["i"]
@@ -165,8 +187,8 @@ def rise_check(s: pd.Series, vol: pd.Series | None, rel20: float | None,
 
 
 def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
-            volumes: dict[str, pd.Series] | None = None) -> dict:
-    """銘柄ごと・セクターごとの指標を計算する。"""
+            volumes: dict[str, pd.Series] | None = None, prev_labels: dict[str, str] | None = None) -> dict:
+    """銘柄ごと・セクターごとの指標を計算する。prev_labels は前の営業日の判定（コード → 判定。入りと抜けの幅に使う）。"""
     tickers = [w["code"] + ".T" for w in watch if w["code"] + ".T" in closes]
     px = align({t: closes[t] for t in tickers}, market)
     rets = px.pct_change(fill_method=None)
@@ -215,7 +237,7 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         vol = rets[t].iloc[-60:].std()
         r20 = dec["20"]["r"] if dec["20"] else None
         z20 = r20 / (vol * math.sqrt(20)) if (r20 is not None and vol and vol > 0) else None
-        label, reason = classify(dec["20"], dec["5"], dd60)
+        label, reason = classify(dec["20"], dec["5"], dd60, (prev_labels or {}).get(w["code"]))
         rise = None
         if label == "none":
             rel20 = None if r20 is None or rm20 is None else r20 - rm20

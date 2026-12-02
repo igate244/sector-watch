@@ -37,11 +37,13 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
     sector = {r["code"]: r["sector"] for r in rows}
     px = analysis.align({c: s for c, s in closes.items()}, market)
     # その日の判定（code -> label）を日ごとに
+    # 前の日の判定を次の日に渡す（入りと抜けの幅）。最初の日は前の日が無いので幅なし
     daily: list[tuple[pd.Timestamp, dict[str, str]]] = []
     for end in idx[-days:]:
         sl_c = {t: s[s.index <= end] for t, s in closes.items()}
         sl_v = {t: s[s.index <= end] for t, s in (volumes or {}).items()}
-        res = analysis.analyze(rows, sl_c, market[market.index <= end], sl_v)
+        res = analysis.analyze(rows, sl_c, market[market.index <= end], sl_v,
+                               prev_labels=daily[-1][1] if daily else None)
         daily.append((end, {st["code"]: st["signal"]["label"] for st in res["stocks"]}))
 
     pos = {d: i for i, d in enumerate(idx)}
@@ -95,6 +97,8 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
 
     out = {
         "since": since,
+        # 前の営業日の判定（今日の計算の「入りと抜けの幅」に使う。latest.json には入れない）
+        "prev_labels": daily[-2][1] if len(daily) >= 2 else {},
         "asof": idx[-1].strftime("%Y-%m-%d"),
         "from": daily[0][0].strftime("%Y-%m-%d") if daily else None,
         "days": len(daily),

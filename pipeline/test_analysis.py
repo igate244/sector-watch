@@ -101,6 +101,20 @@ def test_picks_parse():
     assert secs.count("X") <= 3 and secs.count("Y") <= 3 and len(secs) == 6, secs
 
 
+def test_hysteresis():
+    """入りと抜けに幅: 前の日に買い候補なら −5% まで、要注意なら個別 −4.5% までは続ける"""
+    d = {"r": -0.05, "m": -0.03, "s": -0.01, "i": -0.01}          # −6% には届かないが −5% 以下
+    assert analysis.classify(d, None, -0.05)[0] != "buy"
+    assert analysis.classify(d, None, -0.05, prev="buy")[0] == "buy"
+    up = {"r": -0.035, "m": -0.03, "s": -0.01, "i": 0.005}        # −5% より戻った → 外れる
+    assert analysis.classify(up, None, -0.05, prev="buy")[0] != "buy"
+    c = {"r": -0.07, "m": -0.01, "s": -0.01, "i": -0.045}          # 個別 −5% には届かない
+    assert analysis.classify(c, None, -0.08)[0] != "caution"
+    assert analysis.classify(c, None, -0.08, prev="caution")[0] == "caution"
+    # 新しく入る条件は変わらない
+    assert analysis.classify({"r": -0.07, "m": -0.04, "s": -0.01, "i": -0.02}, None, -0.08)[0] == "buy"
+
+
 def test_history():
     """毎晩の判定の履歴: 判定なしは書かない・同じ日付は入れ替える・Gemini の見立てと上位 3 を残す"""
     from . import history
@@ -154,6 +168,8 @@ if __name__ == "__main__":
     print("決算の目安: OK")
     test_picks_parse()
     print("Gemini の見立ての読み取り: OK")
+    test_hysteresis()
+    print("入りと抜けの幅: OK")
     test_history()
     print("判定の履歴: OK")
     test_benchmark()

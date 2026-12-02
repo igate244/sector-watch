@@ -210,7 +210,15 @@ def main() -> None:
         if r["code"] + ".T" not in closes:
             notes.append(f"{r['code']} {r['name']} の株価が取れませんでした（上場廃止・コード違いの可能性）")
 
-    res = analysis.analyze(rows, closes, bench, volumes)
+    # 判定の成績表（過去 120 営業日に判定をやり直す）。成績タブを開いたときだけ読む。
+    # 前の営業日の判定もここで分かるので、今日の判定の「入りと抜けの幅」に使う
+    tr = None
+    try:
+        tr = track.backtest(rows, closes, bench, volumes)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[track] 失敗: {exc}")
+    prev_labels = (tr or {}).pop("prev_labels", None)
+    res = analysis.analyze(rows, closes, bench, volumes, prev_labels=prev_labels)
     idx = market.index[-250:]
     asof = market.index[-1].strftime("%Y-%m-%d")
     n225 = analysis.market_block("日経平均", market, market.index)
@@ -279,13 +287,7 @@ def main() -> None:
     for st in res["stocks"]:
         st["earnings"] = earn.get(st["code"]) or None
 
-    # 判定の成績表（過去 120 営業日に判定をやり直す）。成績タブを開いたときだけ読む。
-    # ついでに「今の判定がいつから続いているか」を各銘柄に付ける
-    tr = None
-    try:
-        tr = track.backtest(rows, closes, bench, volumes)
-    except Exception as exc:  # noqa: BLE001
-        print(f"[track] 失敗: {exc}")
+    # ついでに「今の判定がいつから続いているか」を各銘柄に付ける（成績表は先に計算してある）
     since = (tr or {}).pop("since", {}) if tr else {}
     for st in res["stocks"]:
         x = since.get(st["code"])
