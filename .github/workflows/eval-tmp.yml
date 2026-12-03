@@ -1,0 +1,17 @@
+# 一時的な検証用（終わったら消す）
+name: eval-tmp
+on:
+  push:
+    branches: [eval-tmp]
+permissions:
+  contents: read
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - run: python -m scratch.eval_zero
