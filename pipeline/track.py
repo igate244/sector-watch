@@ -1,7 +1,8 @@
 """判定の成績表（バックテスト）。
 
 過去の毎日に、その日までの株価だけで今と同じ判定をやり直し、判定が「新しく出た日」から
-5 日後・20 日後に TOPIX より上がったか（TOPIX 比）を数える。2026-12 までは日経平均と比べていた。
+5・10・20 日後に TOPIX より上がったか（TOPIX 比）を数える。2026-12 までは日経平均と比べていた。
+厳選（買い候補のうち 10 日向けに絞ったもの）は "strict" として別に数える。
 
 - 同じ銘柄が何日も続けて同じ判定のときは、最初の日だけ数える（同じ下げを何度も数えないため）
 - ニュース（Gemini）で要注意に変わった分は、過去にさかのぼれないので入らない
@@ -17,8 +18,9 @@ import pandas as pd
 
 from . import analysis
 
-HORIZONS = (5, 20)
+HORIZONS = (5, 10, 20)
 LABELS = ("buy", "rise", "caution", "watch")
+GROUPS = LABELS + ("strict",)  # strict は買い候補のうちの厳選
 
 
 def _stats(xs: list[float]) -> dict | None:
@@ -39,12 +41,14 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
     # その日の判定（code -> label）を日ごとに
     # 前の日の判定を次の日に渡す（入りと抜けの幅）。最初の日は前の日が無いので幅なし
     daily: list[tuple[pd.Timestamp, dict[str, str]]] = []
+    strict_daily: list[set[str]] = []  # その日に厳選だった銘柄
     for end in idx[-days:]:
         sl_c = {t: s[s.index <= end] for t, s in closes.items()}
         sl_v = {t: s[s.index <= end] for t, s in (volumes or {}).items()}
         res = analysis.analyze(rows, sl_c, market[market.index <= end], sl_v,
                                prev_labels=daily[-1][1] if daily else None)
         daily.append((end, {st["code"]: st["signal"]["label"] for st in res["stocks"]}))
+        strict_daily.append({st["code"] for st in res["stocks"] if st["signal"].get("strict")})
 
     pos = {d: i for i, d in enumerate(idx)}
 
@@ -59,27 +63,36 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
             return None
         return float((b / a - 1) - (mb / ma - 1))
 
-    hits: dict[str, dict[int, list[float]]] = {k: {h: [] for h in HORIZONS} for k in LABELS}
+    hits: dict[str, dict[int, list[float]]] = {k: {h: [] for h in HORIZONS} for k in GROUPS}
     base: dict[int, list[float]] = {h: [] for h in HORIZONS}
     events: list[dict] = []
     prev: dict[str, str] = {}
-    for d, labels in daily:
+    prev_strict: set[str] = set()
+    for (d, labels), strict in zip(daily, strict_daily):
         for code, lab in labels.items():
             for h in HORIZONS:
                 f = fwd(code, d, h)
                 if f is not None:
                     base[h].append(f)
-            if lab in LABELS and prev.get(code) != lab:  # 新しく出た日だけ
-                f5, f20 = fwd(code, d, 5), fwd(code, d, 20)
-                for h, f in ((5, f5), (20, f20)):
-                    if f is not None:
-                        hits[lab][h].append(f)
-                if lab != "watch":
-                    events.append({"date": d.strftime("%Y-%m-%d"), "code": code, "name": names.get(code, code),
-                                   "sector": sector.get(code, ""), "label": lab,
-                                   "fwd5": None if f5 is None else round(f5, 4),
-                                   "fwd20": None if f20 is None else round(f20, 4)})
+            new = lab in LABELS and prev.get(code) != lab  # 新しく出た日だけ
+            new_strict = code in strict and code not in prev_strict
+            if not (new or new_strict):
+                continue
+            fw = {h: fwd(code, d, h) for h in HORIZONS}
+            for h, f in fw.items():
+                if f is None:
+                    continue
+                if new:
+                    hits[lab][h].append(f)
+                if new_strict:
+                    hits["strict"][h].append(f)
+            if new and lab != "watch":
+                events.append({"date": d.strftime("%Y-%m-%d"), "code": code, "name": names.get(code, code),
+                               "sector": sector.get(code, ""), "label": lab,
+                               **({"strict": True} if code in strict else {}),
+                               **{f"fwd{h}": None if f is None else round(f, 4) for h, f in fw.items()}})
         prev = labels
+        prev_strict = strict
 
     # 今の判定が何日前から続いているか（code -> 始まった日・何日目）。最大でさかのぼった日数まで
     since: dict[str, dict] = {}
@@ -104,7 +117,7 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         "days": len(daily),
         "horizons": list(HORIZONS),
         "base": {str(h): _stats(base[h]) for h in HORIZONS},
-        "signals": {k: {str(h): _stats(hits[k][h]) for h in HORIZONS} for k in LABELS},
+        "signals": {k: {str(h): _stats(hits[k][h]) for h in HORIZONS} for k in GROUPS},
         # 結果（5 日後）が出たものを新しい順に。結果待ちは件数だけ
         "recent": sorted((e for e in events if e["fwd5"] is not None), key=lambda e: e["date"], reverse=True)[:200],
         "pending": sum(1 for e in events if e["fwd5"] is None),

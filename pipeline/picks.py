@@ -28,9 +28,10 @@ def _pct(x: float | None) -> str:
 
 
 def top_buys(stocks: list[dict], n: int, per_sector: int = 3) -> list[dict]:
-    """候補タブの「買い」と同じ並び（珍しい下げの順）で上位 n 件。同じセクターは per_sector 件まで（偏らないように）"""
+    """厳選を先に、あとは候補タブの「買い」と同じ並び（珍しい下げの順）で上位 n 件。同じセクターは per_sector 件まで（偏らないように）"""
     buys = [s for s in stocks if s["signal"]["label"] == "buy"]
-    buys.sort(key=lambda s: s.get("z20") if s.get("z20") is not None else 0)
+    # 厳選を先に（Gemini に聞く件数は変わらない）
+    buys.sort(key=lambda s: (not s["signal"].get("strict"), s.get("z20") if s.get("z20") is not None else 0))
     out: list[dict] = []
     count: dict[str, int] = {}
     for s in buys:

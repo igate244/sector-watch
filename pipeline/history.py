@@ -30,6 +30,7 @@ COLUMNS = [
     "pick_view",     # Gemini の見立て（買い / 様子見 / 見送り / 空＝対象外）
     "pick_conf",     # その自信 1〜5
     "top3",          # Gemini のお勧め上位 3 の順位（1〜3 / 空）
+    "strict",        # 買い候補のうち厳選（10 日向け）なら 1（v0.26〜。それより前の行は空）
 ]
 
 
@@ -76,6 +77,7 @@ def rows(asof: str, stocks: list[dict], picks: dict | None, bench: str) -> list[
             "pick_view": it.get("view") or "",
             "pick_conf": _num(it.get("conf"), 0),
             "top3": str(top[st["code"]]) if st["code"] in top else "",
+            "strict": "1" if sig.get("strict") else "",
         })
     return out
 

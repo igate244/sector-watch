@@ -115,6 +115,16 @@ def test_hysteresis():
     assert analysis.classify({"r": -0.07, "m": -0.04, "s": -0.01, "i": -0.02}, None, -0.08)[0] == "buy"
 
 
+def test_strict():
+    """厳選: 買い候補のうち 20 日 −10% 以下かつ直近 5 日 −3% 以下だけ"""
+    d20 = {"r": -0.12, "m": -0.06, "s": -0.04, "i": -0.02}
+    assert analysis.is_strict("buy", d20, {"r": -0.04})
+    assert not analysis.is_strict("buy", d20, {"r": -0.01})                       # もう下げ止まっている
+    assert not analysis.is_strict("buy", {**d20, "r": -0.08}, {"r": -0.04})      # 下げが浅い
+    assert not analysis.is_strict("caution", d20, {"r": -0.04})                   # 買い候補でない
+    assert not analysis.is_strict("buy", d20, None)
+
+
 def test_history():
     """毎晩の判定の履歴: 判定なしは書かない・同じ日付は入れ替える・Gemini の見立てと上位 3 を残す"""
     from . import history
@@ -170,6 +180,8 @@ if __name__ == "__main__":
     print("Gemini の見立ての読み取り: OK")
     test_hysteresis()
     print("入りと抜けの幅: OK")
+    test_strict()
+    print("厳選: OK")
     test_history()
     print("判定の履歴: OK")
     test_benchmark()

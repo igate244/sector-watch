@@ -74,6 +74,7 @@ export function StockRow({
         <span className="row-title">
           {rank != null && <span className="rank">{rank}</span>}
           {s.name}
+          {s.signal.strict && <span className="strict-tag">厳選</span>}
           {held && <span className="held-tag">保有</span>}
           <EarningsSoon s={s} />
         </span>

@@ -31,6 +31,10 @@ WATCH_R5 = -0.04            # 様子見: 5 日でこれ以下
 BUY_EXIT_R20 = -0.05        # 買い候補を続ける: 20 日の下げがこれ以下のあいだ（入るのは DROP_R20 = −6%）
 BUY_EXIT_COMMON = -0.03     # 買い候補を続ける: 市場＋セクター要因がこれ以下のあいだ（入るのと同じ）
 CAUTION_EXIT = -0.045       # 要注意を続ける: 個別要因がこれ以下のあいだ（入るのは IND_CAUTION = −5%）
+# 厳選（1〜2 週間で手放す前提の 10 日向け）。買い候補のうち、深く下げて直近 5 日もまだ下げているもの。
+# 約 4 年（2022-12〜2026-12）のやり直しで 10 日後 TOPIX 比 +1.19%・勝率 56%（買い候補全体は +0.18%）
+STRICT_R20 = -0.10          # 厳選: 20 日の下げがこれ以下
+STRICT_R5 = -0.03           # 厳選: 直近 5 日の下げがこれ以下（まだ下げている）
 
 # 初動候補（上がり始め）。docs/DESIGN.md の「7. 初動候補」を参照
 RISE_NEAR_HIGH = -0.03      # 必須: 60 日高値からこれ以内（高値圏）
@@ -111,6 +115,12 @@ def classify(d20: dict | None, d5: dict | None, dd60: float | None,
             and i > IND_FLOOR_FOR_BUY:
         return "buy", f"{head}。下げの大半は地合いとセクターにつられたもの（{pct(BUY_EXIT_R20)} より戻るまで続ける）"
     return label, reason
+
+
+def is_strict(label: str, d20: dict | None, d5: dict | None) -> bool:
+    """厳選: 買い候補のうち、20 日で −10% 以下かつ直近 5 日もまだ −3% 以下"""
+    return (label == "buy" and d20 is not None and d5 is not None
+            and d20["r"] <= STRICT_R20 and d5["r"] <= STRICT_R5)
 
 
 def _classify(d20: dict | None, d5: dict | None, dd60: float | None) -> tuple[str, str]:
@@ -238,6 +248,9 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         r20 = dec["20"]["r"] if dec["20"] else None
         z20 = r20 / (vol * math.sqrt(20)) if (r20 is not None and vol and vol > 0) else None
         label, reason = classify(dec["20"], dec["5"], dd60, (prev_labels or {}).get(w["code"]))
+        strict = is_strict(label, dec["20"], dec["5"])
+        if strict:
+            reason += f"。厳選（20 日 {pct(STRICT_R20)} 以下で、直近 5 日もまだ {pct(dec['5']['r'])}）"
         rise = None
         if label == "none":
             rel20 = None if r20 is None or rm20 is None else r20 - rm20
@@ -251,7 +264,7 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
             "code": w["code"], "name": w["name"], "sector": w["sector"], "memo": w["memo"],
             "last": _f(last, 2), "asof": valid.index[-1].strftime("%Y-%m-%d"),
             "dec": dec, "beta": _f(b, 2), "dd60": _f(dd60), "pos1y": _f(pos1y, 3), "z20": _f(z20, 2),
-            "signal": {"label": label, "reason": reason},
+            "signal": {"label": label, "reason": reason, **({"strict": True} if strict else {})},
             "rise": rise,
             "series": [_f(v, 2) for v in s.iloc[-250:]],
         })

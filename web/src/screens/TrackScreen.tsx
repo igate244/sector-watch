@@ -5,18 +5,19 @@ import { pct } from '../lib/format';
 import { Freshness, Loading } from '../components/parts';
 import { Card, Empty, Segmented, SettingsButton, SignalBadge, TopBar } from '../components/ui';
 
-const ROWS: ['buy' | 'rise' | 'caution' | 'watch', string][] = [
+const ROWS: ['buy' | 'strict' | 'rise' | 'caution' | 'watch', string][] = [
   ['buy', '買い候補'],
+  ['strict', '└ 厳選'],
   ['rise', '初動候補'],
   ['caution', '要注意'],
   ['watch', '様子見'],
 ];
 
-/** 成績: 過去の毎日に今の判定をやり直し、判定が出た日から 5・20 日後に TOPIX より上がったかを数える */
+/** 成績: 過去の毎日に今の判定をやり直し、判定が出た日から 5・10・20 日後に TOPIX より上がったかを数える */
 export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav }) {
   const d = state.data;
   const t = useTrack(d?.asof);
-  const [h, setH] = useState<'5' | '20'>('20');
+  const [h, setH] = useState<'5' | '10' | '20'>('10');
   const [all, setAll] = useState(false);
 
   return (
@@ -38,6 +39,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
               onChange={setH}
               options={[
                 ['5', '5 日後'],
+                ['10', '10 日後'],
                 ['20', '20 日後'],
               ]}
             />
@@ -48,7 +50,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
               {t.from && `${Number(t.from.slice(5, 7))}/${Number(t.from.slice(8, 10))}`} からの {t.days} 営業日に今の判定をやり直し、判定が
               <strong>新しく出た日</strong>から {h} 日後に<strong>TOPIX より上がったか</strong>を数えた。
             </p>
-            <Scale rows={ROWS.map(([k, name]) => ({ name, k, s: t.signals[k]?.[h] ?? null }))} base={t.base[h]} />
+            <Scale rows={ROWS.map(([k, name]) => ({ name, k, s: (t.signals as Record<string, Record<string, TrackStat | null> | undefined>)[k]?.[h] ?? null }))} base={t.base[h]} />
             <div className="tr-table">
               <div className="tr-row tr-head">
                 <span />
@@ -58,7 +60,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
                 <span>真ん中</span>
               </div>
               {ROWS.map(([k, name]) => {
-                const s = t.signals[k]?.[h];
+                const s = (t.signals as Record<string, Record<string, TrackStat | null> | undefined>)[k]?.[h];
                 return <StatRow key={k} name={name} s={s ?? null} base={t.base[h]} />;
               })}
               <StatRow name="全銘柄（基準）" s={t.base[h]} base={null} isBase />
@@ -73,7 +75,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
             <div className="tr-recent">
               <div className="tr-rrow tr-head">
                 <span>日付・銘柄</span>
-                <span>5日後</span>
+                <span>10日後</span>
                 <span>20日後</span>
               </div>
               {(all ? t.recent : t.recent.slice(0, 12)).map((e) => (
@@ -84,8 +86,9 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
                     </span>{' '}
                     {e.name}
                     <SignalBadge label={e.label} />
+                    {e.strict && <span className="strict-tag">厳選</span>}
                   </span>
-                  <Outcome v={e.fwd5} />
+                  <Outcome v={e.fwd10 ?? null} />
                   <Outcome v={e.fwd20} />
                 </button>
               ))}

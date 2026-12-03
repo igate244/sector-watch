@@ -59,6 +59,8 @@ export interface Stock {
   signal: {
     label: SignalLabel;
     reason: string;
+    /** 買い候補のうち厳選（10 日向け: 20 日 −10% 以下かつ直近 5 日 −3% 以下） */
+    strict?: boolean;
     /** 今の判定が始まった日（YYYY-MM-DD）と何日目か。capped はさかのぼれる限界（約半年）より前から */
     since?: string;
     days?: number;
@@ -256,9 +258,20 @@ export interface Track {
   days: number;
   horizons: number[];
   base: Record<string, TrackStat | null>;
-  signals: Record<'buy' | 'rise' | 'caution' | 'watch', Record<string, TrackStat | null>>;
+  /** strict は買い候補のうちの厳選（v0.26〜） */
+  signals: Record<'buy' | 'rise' | 'caution' | 'watch', Record<string, TrackStat | null>> & { strict?: Record<string, TrackStat | null> };
   pending?: number;
-  recent: { date: string; code: string; name: string; sector: string; label: SignalLabel; fwd5: number | null; fwd20: number | null }[];
+  recent: {
+    date: string;
+    code: string;
+    name: string;
+    sector: string;
+    label: SignalLabel;
+    strict?: boolean;
+    fwd5: number | null;
+    fwd10?: number | null;
+    fwd20: number | null;
+  }[];
 }
 
 export function useTrack(asof: string | undefined): Track | null | 'error' {

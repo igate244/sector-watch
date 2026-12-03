@@ -216,6 +216,11 @@ button.card:active { background: var(--surface2); }
   margin-left: 6px; font-size: 0.62rem; font-weight: 700; padding: 0 5px; border-radius: 4px;
   border: 1px solid var(--line-strong); color: var(--ink2); vertical-align: 2px; letter-spacing: 0.04em;
 }
+.strict-tag {
+  margin-left: 6px; font-size: 0.62rem; font-weight: 700; padding: 0 5px; border-radius: 4px;
+  color: var(--good-text); background: color-mix(in oklab, var(--good) 18%, var(--surface));
+  vertical-align: 2px; letter-spacing: 0.04em;
+}
 
 /* ------------------------------------------------------------ 一覧の行 */
 .list { display: flex; flex-direction: column; margin: 0 -14px; }
@@ -594,6 +599,7 @@ button.card:active { background: var(--surface2); }
 .tr-track { position: relative; height: 12px; background: var(--neutral); border-radius: 3px; }
 .tr-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px 4px 4px 3px; background: var(--ink2); }
 .tr-fill[data-k='buy'] { background: var(--good); }
+.tr-fill[data-k='strict'] { background: var(--good-text); }
 .tr-fill[data-k='rise'] { background: var(--up); }
 .tr-fill[data-k='caution'] { background: var(--warn); }
 .tr-fill[data-k='watch'] { background: var(--muted); }
