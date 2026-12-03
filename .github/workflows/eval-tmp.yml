@@ -4,14 +4,20 @@ on:
   push:
     branches: [eval-tmp]
 permissions:
-  contents: read
+  contents: write
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      - run: python -m scratch.eval_zero
+      - run: python -m scratch.dump_feats
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898699+github-actions[bot]@users.noreply.github.com"
+          git add -f scratch/out
+          git commit -m "一時的な検証の出力 [skip ci]"
+          git push origin HEAD:eval-tmp
