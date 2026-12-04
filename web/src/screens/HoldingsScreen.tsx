@@ -92,45 +92,70 @@ function PinnedView({ state, nav }: { state: DataState; nav: Nav }) {
   const missing = d ? pins.filter((p) => !by.has(p.code)) : [];
   if (sort !== 'at') rows.sort((a, b) => (sort === 'up' ? (b.r ?? -9) - (a.r ?? -9) : (a.r ?? 9) - (b.r ?? 9)));
   return (
-    <Card
-      title={<>ピン留め <Count n={pins.length} /></>}
-      action={
-        <Segmented
-          label="並び順"
-          value={sort}
-          onChange={setSort}
-          options={[
-            ['at', '追加順'],
-            ['up', '上昇'],
-            ['down', '下落'],
-          ]}
-        />
-      }
-    >
-      <p className="note">
-        {PERIOD_LABEL[per]}の動き（期間は下のバー）。外すときは銘柄の詳細の右上の ★
-      </p>
-      <div className="list">
-        {rows.map(({ s }) => (
-          <StockRow key={s.code} s={s} showSector held={held.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
-        ))}
-        {missing.map((p) => (
-          <div key={p.code} className="row">
-            <span className="row-main">
-              <span className="row-title">{p.name}</span>
-              <span className="row-sub muted small">
-                {p.code} · 銘柄リストから外れたので株価なし
-              </span>
-            </span>
-            <span className="row-side">
-              <button type="button" className="link-btn" onClick={() => void togglePin(p.code, p.name)}>
-                外す
-              </button>
-            </span>
+    <>
+      <Card
+        title={<>ピン留め <Count n={pins.length} /></>}
+        action={
+          <Segmented
+            label="並び順"
+            value={sort}
+            onChange={setSort}
+            options={[
+              ['at', '追加順'],
+              ['up', '上昇'],
+              ['down', '下落'],
+            ]}
+          />
+        }
+      >
+        <p className="note" style={{ margin: 0 }}>
+          チャート: {PERIOD_LABEL[per]}（期間は下のバー）。名前を押すと詳細、外すときは詳細の右上の ★
+        </p>
+      </Card>
+      {d &&
+        rows.map(({ s }) => {
+          const sector = d.sectors.find((x) => x.name === s.sector);
+          return (
+            <Card key={s.code}>
+              <div className="list pin-head">
+                <StockRow s={s} compact showSector held={held.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
+              </div>
+              <LineChart
+                unit="¥"
+                dates={d.dates}
+                days={chartDays(per)}
+                height={150}
+                series={[
+                  { label: shortName(s.name), values: s.series, kind: 'main' },
+                  ...(sector ? [{ label: `${s.sector}平均`, values: sector.series, kind: 'sector' as const }] : []),
+                  { label: '日経平均', values: d.market.n225.series, kind: 'market' },
+                ]}
+              />
+            </Card>
+          );
+        })}
+      {missing.length > 0 && (
+        <Card title="株価のない銘柄">
+          <div className="list">
+            {missing.map((p) => (
+              <div key={p.code} className="row">
+                <span className="row-main">
+                  <span className="row-title">{p.name}</span>
+                  <span className="row-sub muted small">
+                    {p.code} · 銘柄リストから外れたので株価なし
+                  </span>
+                </span>
+                <span className="row-side">
+                  <button type="button" className="link-btn" onClick={() => void togglePin(p.code, p.name)}>
+                    外す
+                  </button>
+                </span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-    </Card>
+        </Card>
+      )}
+    </>
   );
 }
 

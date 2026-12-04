@@ -222,6 +222,8 @@ button.card:active { background: var(--surface2); }
 .pin-btn { font-size: 1.35rem; line-height: 1; color: var(--muted); }
 .pin-btn[aria-pressed='true'] { color: var(--pin); }
 .view-switch { margin: 0 0 10px; }
+.pin-head { margin: -12px -14px 4px; }
+.pin-head .row { border-top: 0; }
 .strict-tag {
   margin-left: 6px; font-size: 0.62rem; font-weight: 700; padding: 0 5px; border-radius: 4px;
   color: var(--good-text); background: color-mix(in oklab, var(--good) 18%, var(--surface));
