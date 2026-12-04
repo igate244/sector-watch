@@ -32,6 +32,7 @@
   --critical: #d03b3b;
   --serious: #ec835a;
   --accent: #1f6fe0;
+  --pin: #d99a00;
   --radius: 10px;
   --nav-h: 56px;
   --hz-h: 48px;
@@ -61,6 +62,7 @@
     --good-text: #4fd88a;
     --warn: #ff9b5c;
     --critical: #ff6b6b;
+    --pin: #f5c542;
     --accent: #4b97ff;
   }
 }
@@ -216,6 +218,10 @@ button.card:active { background: var(--surface2); }
   margin-left: 6px; font-size: 0.62rem; font-weight: 700; padding: 0 5px; border-radius: 4px;
   border: 1px solid var(--line-strong); color: var(--ink2); vertical-align: 2px; letter-spacing: 0.04em;
 }
+.pin-tag { margin-left: 5px; color: var(--pin); font-size: 0.8rem; vertical-align: 1px; }
+.pin-btn { font-size: 1.35rem; line-height: 1; color: var(--muted); }
+.pin-btn[aria-pressed='true'] { color: var(--pin); }
+.view-switch { margin: 0 0 10px; }
 .strict-tag {
   margin-left: 6px; font-size: 0.62rem; font-weight: 700; padding: 0 5px; border-radius: 4px;
   color: var(--good-text); background: color-mix(in oklab, var(--good) 18%, var(--surface));

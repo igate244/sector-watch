@@ -3,6 +3,7 @@ import type { Nav } from '../App';
 import { type DataState, type Latest, type MarketBlock, type MarketEvent, type Stock } from '../lib/data';
 import { asHorizon, chartDays, PERIOD_LABEL, PERIODS, retOf, usePeriod, winRet, type Period } from '../lib/period';
 import { useHeldCodes, usePositions } from '../lib/useHoldings';
+import { usePinnedCodes } from '../lib/pins';
 import { holdCheck } from '../lib/holdCheck';
 import { HoldChip } from '../components/HoldChip';
 import { Freshness, Loading, StockRow } from '../components/parts';
@@ -204,6 +205,7 @@ function HeldToday({ d, stocks, h, nav }: { d: Latest; stocks: Stock[]; h: Perio
 
 /** 上昇率（下落率）ランキング。期間は下のバー */
 function Ranking({ stocks, h, held, nav }: { stocks: Stock[]; h: Period; held: Set<string>; nav: Nav }) {
+  const pinned = usePinnedCodes();
   const [side, setSide] = useState<'up' | 'down'>('up');
   const [all, setAll] = useState(false);
   const list = stocks
@@ -232,7 +234,7 @@ function Ranking({ stocks, h, held, nav }: { stocks: Stock[]; h: Period; held: S
         <p className="note">{PERIOD_LABEL[h]}・{stocks.length} 銘柄中。円は 1 株あたりの値幅</p>
         <div className="list">
           {shown.map((s, i) => (
-            <StockRow key={s.code} s={s} rank={i + 1} showSector held={held.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
+            <StockRow key={s.code} s={s} rank={i + 1} showSector held={held.has(s.code)} pinned={pinned.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
           ))}
         </div>
         {list.length > 5 && (

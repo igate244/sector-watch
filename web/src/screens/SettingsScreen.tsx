@@ -142,8 +142,8 @@ function Backup() {
   const last = drive.lastBackupAt();
 
   return (
-    <Card title="バックアップ（保有の記録）">
-      <p className="muted small">保有の記録はこの端末の中にだけある。ブラウザのデータを消すと消えるので、外にも置いておく。</p>
+    <Card title="バックアップ（保有の記録・ピン留め）">
+      <p className="muted small">保有の記録とピン留めはこの端末の中にだけある。ブラウザのデータを消すと消えるので、外にも置いておく。</p>
       {drive.driveAvailable ? (
         <>
           <p className="small">

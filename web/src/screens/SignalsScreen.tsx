@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Nav, SigKind } from '../App';
 import type { DataState, Stock } from '../lib/data';
 import { useHeldCodes } from '../lib/useHoldings';
+import { usePinnedCodes } from '../lib/pins';
 import { Freshness, Loading, StockRow } from '../components/parts';
 import { Card, Empty, Segmented, SettingsButton, TopBar } from '../components/ui';
 import { PicksCard } from '../components/Picks';
@@ -19,6 +20,7 @@ export default function SignalsScreen({
   onKind: (k: SigKind) => void;
 }) {
   const held = useHeldCodes();
+  const pinned = usePinnedCodes();
   const [all, setAll] = useState(false);
   // 買い候補の「全部／厳選」（次に開いたときも同じに）
   const [strictOnly, setStrictState] = useState(() => {
@@ -104,7 +106,7 @@ export default function SignalsScreen({
               <>
                 <div className="list">
                   {shown.map((s) => (
-                    <StockRow key={s.code} s={s} p="20" showSector held={held.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
+                    <StockRow key={s.code} s={s} p="20" showSector held={held.has(s.code)} pinned={pinned.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
                   ))}
                 </div>
                 {list.length > FIRST && (

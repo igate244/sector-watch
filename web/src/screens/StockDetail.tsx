@@ -2,6 +2,7 @@ import type { Nav } from '../App';
 import { HORIZONS, useStockIntraday, type DataState } from '../lib/data';
 import { HORIZON_LABEL, signed, signedYen, yen } from '../lib/format';
 import { usePositions } from '../lib/useHoldings';
+import { togglePin, usePinnedCodes } from '../lib/pins';
 import LineChart from '../components/LineChart';
 import { askGemini, promptForEarnings, promptForStock } from '../lib/askGemini';
 import { Card, Chg, DecompBars, Empty, Pct, SignalBadge, sinceText, TopBar } from '../components/ui';
@@ -18,6 +19,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
   const sector = d?.sectors.find((x) => x.name === s?.sector);
   const pos = positions?.find((p) => p.code === code);
   const intra = useStockIntraday(code, d?.asof);
+  const pinned = usePinnedCodes().has(code);
 
   if (!d || !s) {
     return (
@@ -34,7 +36,21 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
 
   return (
     <>
-      <TopBar title={s.name} onBack={nav.back} />
+      <TopBar
+        title={s.name}
+        onBack={nav.back}
+        right={
+          <button
+            type="button"
+            className="icon-btn pin-btn"
+            aria-pressed={pinned}
+            aria-label={pinned ? 'ピン留めを外す' : 'ピン留めする'}
+            onClick={() => void togglePin(s.code, s.name)}
+          >
+            {pinned ? '★' : '☆'}
+          </button>
+        }
+      />
       <Card>
         <div className="stock-head">
           <div>

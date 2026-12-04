@@ -3,6 +3,7 @@ import type { Nav } from '../App';
 import { stockByCode, type DataState, type Latest, type Sector, type Stock } from '../lib/data';
 import { dir, pct, signed } from '../lib/format';
 import { useHeldCodes } from '../lib/useHoldings';
+import { usePinnedCodes } from '../lib/pins';
 import MultiChart from '../components/MultiChart';
 import RelChart from '../components/RelChart';
 import { Freshness, HeatTable, Loading } from '../components/parts';
@@ -181,6 +182,7 @@ function SectorPanel({ s, d, p, nav }: { s: Sector; d: Latest; p: Period; nav: N
   const days = Number(p);
   const [sel, setSel] = useState<string | null>(null);
   const held = useHeldCodes();
+  const pinned = usePinnedCodes();
   const by = stockByCode(d);
   const members = s.codes.map((c) => by.get(c)).filter((x): x is Stock => !!x);
   const selSt = sel ? by.get(sel) : undefined;
@@ -213,6 +215,7 @@ function SectorPanel({ s, d, p, nav }: { s: Sector; d: Latest; p: Period; nav: N
             <button type="button" className="mitem-pick" onClick={() => setSel(sel === st.code ? null : st.code)}>
               <span className="mitem-name">
                 {shortName(st.name)}
+                {pinned.has(st.code) && <span className="pin-tag" aria-label="ピン留め">★</span>}
                 {held.has(st.code) && <span className="held-tag">保有</span>}
               </span>
               <SignalBadge label={st.signal.label} days={st.signal.days} capped={st.signal.capped} />

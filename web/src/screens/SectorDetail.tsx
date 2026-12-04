@@ -2,6 +2,7 @@ import type { Nav } from '../App';
 import { stockByCode, type DataState } from '../lib/data';
 import { chartDays, decOf, PERIOD_LABEL, retOf, usePeriod } from '../lib/period';
 import { useHeldCodes } from '../lib/useHoldings';
+import { usePinnedCodes } from '../lib/pins';
 import LineChart from '../components/LineChart';
 import { StockRow } from '../components/parts';
 import { Card, DecompBars, Empty, TopBar } from '../components/ui';
@@ -9,6 +10,7 @@ import { Card, DecompBars, Empty, TopBar } from '../components/ui';
 export default function SectorDetail({ state, name, nav }: { state: DataState; name: string; nav: Nav }) {
   const p = usePeriod();
   const held = useHeldCodes();
+  const pinned = usePinnedCodes();
   const d = state.data;
   const s = d?.sectors.find((x) => x.name === name);
 
@@ -46,7 +48,7 @@ export default function SectorDetail({ state, name, nav }: { state: DataState; n
                   .filter((x): x is NonNullable<typeof x> => Boolean(x))
                   .sort((a, b) => (retOf(a, p) ?? 0) - (retOf(b, p) ?? 0))
                   .map((st) => (
-                    <StockRow key={st.code} s={st} held={held.has(st.code)} onOpen={() => nav.open({ kind: 'stock', code: st.code })} />
+                    <StockRow key={st.code} s={st} held={held.has(st.code)} pinned={pinned.has(st.code)} onOpen={() => nav.open({ kind: 'stock', code: st.code })} />
                   ));
               })()}
             </div>

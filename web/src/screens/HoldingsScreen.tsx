@@ -13,9 +13,128 @@ import { Card, Chg, Count, Empty, Pct, Segmented, SettingsButton, SignalBadge, T
 import LineChart from '../components/LineChart';
 import type { Position } from '../lib/holdings';
 import { shortName } from './SectorsScreen';
-import { chartDays, PERIOD_LABEL, usePeriod } from '../lib/period';
+import { chartDays, PERIOD_LABEL, retOf, usePeriod } from '../lib/period';
+import { togglePin, usePins } from '../lib/pins';
+import { useHeldCodes } from '../lib/useHoldings';
+import { StockRow } from '../components/parts';
 
+type View = 'hold' | 'pin';
+
+/** 保有タブ。上の切り替えで「保有」と「ピン留め」を行き来する（次に開いたときも同じほう） */
 export default function HoldingsScreen({ state, nav }: { state: DataState; nav: Nav }) {
+  const [view, setViewState] = useState<View>(() => {
+    try {
+      return localStorage.getItem('sw.holdView') === 'pin' ? 'pin' : 'hold';
+    } catch {
+      return 'hold';
+    }
+  });
+  const pins = usePins();
+  const setView = (v: View) => {
+    setViewState(v);
+    try {
+      localStorage.setItem('sw.holdView', v);
+    } catch {
+      /* 覚えられなくても切り替えはできる */
+    }
+  };
+  return (
+    <>
+      <TopBar
+        title={view === 'pin' ? 'ピン留め' : '保有'}
+        right={
+          <span className="topbar-right">
+            {view === 'hold' && (
+              <button type="button" className="link-btn" onClick={() => nav.open({ kind: 'trades', code: '', name: '', addNew: true })}>
+                ＋ 記録
+              </button>
+            )}
+            <SettingsButton nav={nav} />
+          </span>
+        }
+      />
+      <div className="chart-win view-switch">
+        <Segmented
+          label="保有とピン留めの切り替え"
+          value={view}
+          onChange={setView}
+          options={[
+            ['hold', '保有'],
+            ['pin', `★ ピン ${pins?.length ?? 0}`],
+          ]}
+        />
+      </div>
+      {view === 'pin' ? <PinnedView state={state} nav={nav} /> : <HoldView state={state} nav={nav} />}
+    </>
+  );
+}
+
+/** ピン留めした銘柄だけの一覧 */
+function PinnedView({ state, nav }: { state: DataState; nav: Nav }) {
+  const pins = usePins();
+  const held = useHeldCodes();
+  const per = usePeriod();
+  const [sort, setSort] = useState<'at' | 'up' | 'down'>('at');
+  const d = state.data;
+  const by = d ? stockByCode(d) : new Map<string, Stock>();
+  if (!pins) return null;
+  if (!pins.length) {
+    return (
+      <Card title={<>ピン留め <Count n={0} /></>}>
+        <Empty>まだありません。銘柄の詳細画面の右上にある ☆ を押すと、ここに並びます</Empty>
+      </Card>
+    );
+  }
+  const rows = pins.flatMap((p) => {
+    const s = by.get(p.code);
+    return s ? [{ p, s, r: retOf(s, per) }] : [];
+  });
+  const missing = d ? pins.filter((p) => !by.has(p.code)) : [];
+  if (sort !== 'at') rows.sort((a, b) => (sort === 'up' ? (b.r ?? -9) - (a.r ?? -9) : (a.r ?? 9) - (b.r ?? 9)));
+  return (
+    <Card
+      title={<>ピン留め <Count n={pins.length} /></>}
+      action={
+        <Segmented
+          label="並び順"
+          value={sort}
+          onChange={setSort}
+          options={[
+            ['at', '追加順'],
+            ['up', '上昇'],
+            ['down', '下落'],
+          ]}
+        />
+      }
+    >
+      <p className="note">
+        {PERIOD_LABEL[per]}の動き（期間は下のバー）。外すときは銘柄の詳細の右上の ★
+      </p>
+      <div className="list">
+        {rows.map(({ s }) => (
+          <StockRow key={s.code} s={s} showSector held={held.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
+        ))}
+        {missing.map((p) => (
+          <div key={p.code} className="row">
+            <span className="row-main">
+              <span className="row-title">{p.name}</span>
+              <span className="row-sub muted small">
+                {p.code} · 銘柄リストから外れたので株価なし
+              </span>
+            </span>
+            <span className="row-side">
+              <button type="button" className="link-btn" onClick={() => void togglePin(p.code, p.name)}>
+                外す
+              </button>
+            </span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function HoldView({ state, nav }: { state: DataState; nav: Nav }) {
   const positions = usePositions();
   const [showClosed, setShowClosed] = useState(false);
   const d = state.data;
@@ -52,17 +171,6 @@ export default function HoldingsScreen({ state, nav }: { state: DataState; nav: 
 
   return (
     <>
-      <TopBar
-        title="保有"
-        right={
-          <span className="topbar-right">
-            <button type="button" className="link-btn" onClick={() => nav.open({ kind: 'trades', code: '', name: '', addNew: true })}>
-              ＋ 記録
-            </button>
-            <SettingsButton nav={nav} />
-          </span>
-        }
-      />
       <Card>
         <div className="hold-summary">
           <div>

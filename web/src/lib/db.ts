@@ -27,13 +27,26 @@ export interface Trade {
   createdAt: number;
 }
 
+/** ピン留めした銘柄（気になる銘柄の印）。端末内だけ */
+export interface Pin {
+  code: string;
+  name: string;
+  /** ピン留めした時刻（ミリ秒） */
+  at: number;
+}
+
 class SectorWatchDB extends Dexie {
   trades!: Table<Trade, string>;
+  pins!: Table<Pin, string>;
 
   constructor() {
     super('sector-watch');
     this.version(1).stores({
       trades: 'id, date, code, &key',
+    });
+    this.version(2).stores({
+      trades: 'id, date, code, &key',
+      pins: 'code, at',
     });
   }
 }
@@ -55,10 +68,12 @@ export interface Backup {
   version: 1;
   exportedAt: string;
   trades: Trade[];
+  /** ピン留め（v0.27 から。古いバックアップにはない） */
+  pins?: Pin[];
 }
 
 export async function exportAll(): Promise<Backup> {
-  return { app: 'sector-watch', version: 1, exportedAt: new Date().toISOString(), trades: await db.trades.toArray() };
+  return { app: 'sector-watch', version: 1, exportedAt: new Date().toISOString(), trades: await db.trades.toArray(), pins: await db.pins.toArray() };
 }
 
 /** 復元。mode='merge' は足りないものだけ足す。'replace' は全部入れ替える */
@@ -66,7 +81,13 @@ export async function importAll(data: unknown, mode: 'merge' | 'replace'): Promi
   const b = data as Partial<Backup>;
   if (b?.app !== 'sector-watch' || !Array.isArray(b.trades)) throw new Error('このアプリのバックアップではありません');
   const trades = b.trades;
-  return db.transaction('rw', db.trades, async () => {
+  const pins = Array.isArray(b.pins) ? b.pins : null;
+  return db.transaction('rw', db.trades, db.pins, async () => {
+    // ピンは同じ銘柄なら上書き（入れ替えのときも、ピンのないバックアップなら今のピンは残す）
+    if (pins) {
+      if (mode === 'replace') await db.pins.clear();
+      await db.pins.bulkPut(pins);
+    }
     if (mode === 'replace') {
       await db.trades.clear();
       await db.trades.bulkAdd(trades);

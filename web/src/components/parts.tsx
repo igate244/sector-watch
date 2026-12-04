@@ -50,6 +50,7 @@ export function StockRow({
   onOpen,
   showSector,
   held,
+  pinned,
   rank,
   compact,
 }: {
@@ -59,6 +60,8 @@ export function StockRow({
   onOpen: () => void;
   showSector?: boolean;
   held?: boolean;
+  /** ピン留めしている（名前の横に ★） */
+  pinned?: boolean;
   /** ランキングの順位（付けると左に番号と値上がり幅を出す） */
   rank?: number;
   /** 内訳の行を出さず 2 行に詰める */
@@ -74,6 +77,7 @@ export function StockRow({
         <span className="row-title">
           {rank != null && <span className="rank">{rank}</span>}
           {s.name}
+          {pinned && <span className="pin-tag" aria-label="ピン留め">★</span>}
           {s.signal.strict && <span className="strict-tag">厳選</span>}
           {held && <span className="held-tag">保有</span>}
           <EarningsSoon s={s} />
