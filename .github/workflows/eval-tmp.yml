@@ -38,3 +38,4 @@ jobs:
           for k in ["n225"]:
               print(k, a["market"][k].get("last"), b["market"][k].get("last"))
           PY
+
