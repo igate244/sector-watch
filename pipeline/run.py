@@ -161,6 +161,8 @@ def main() -> None:
         closes = {t: s[s.index < cut] for t, s in closes.items()}
         volumes = {t: s[s.index < cut] for t, s in volumes.items()}
         print(f"[prices] 場中なので {today:%Y-%m-%d} の途中の値は使いません")
+    # 直近の営業日の行が日足から抜けているときは、確定した終値で補う（早朝・週末に公開し直せるように）
+    prices.fill_closes_from_quotes(closes, volumes, cut)
     market = closes.pop(prices.N225)
     topix = closes.pop(prices.TOPIX_ETF, None)
 
