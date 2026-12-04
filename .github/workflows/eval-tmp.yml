@@ -4,14 +4,37 @@ on:
   push:
     branches: [eval-tmp]
 permissions:
-  contents: write
+  contents: read
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with: { ref: fix/quote-fill }
       - uses: actions/setup-python@v6
         with: { python-version: "3.12", cache: pip }
       - run: pip install -r requirements.txt
-      - run: python -m scratch.probe
+      - name: run
+        env:
+          NEWS_MODE: reuse
+          PREV_URL: https://igate244.github.io/sector-watch/data/latest.json
+        run: |
+          python -m pipeline.run --out /tmp/out
+          curl -sL $PREV_URL -o /tmp/prev.json
+          python - <<'PY'
+          import json
+          a=json.load(open('/tmp/out/latest.json')); b=json.load(open('/tmp/prev.json'))
+          print("new asof", a["asof"], "prev asof", b["asof"])
+          pb={s["code"]:s for s in b["stocks"]}
+          diff=0; n=0
+          for s in a["stocks"]:
+              p=pb.get(s["code"])
+              if not p: print("NEW", s["code"], s["name"], s["last"], s["signal"]["label"]); continue
+              n+=1
+              if abs(s["last"]-p["last"])>0.01: diff+=1; print("PRICE", s["code"], p["last"], s["last"])
+              if s["signal"]["label"]!=p["signal"]["label"]: print("LABEL", s["code"], s["name"], p["signal"]["label"], "->", s["signal"]["label"])
+          print("compared", n, "price diffs", diff)
+          for k in ["n225"]:
+              print(k, a["market"][k].get("last"), b["market"][k].get("last"))
+          PY
