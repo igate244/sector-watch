@@ -196,7 +196,8 @@ def fill_closes_from_quotes(closes: dict[str, pd.Series], volumes: dict[str, pd.
             price, ts = m.get("regularMarketPrice"), m.get("regularMarketTime")
             if not price or not ts:
                 return None
-            at = pd.Timestamp(int(ts), unit="s", tz="UTC").tz_convert("Asia/Tokyo")
+            at = pd.Timestamp(ts) if isinstance(ts, (pd.Timestamp, str)) else pd.Timestamp(int(ts), unit="s", tz="UTC")
+            at = (at.tz_localize("UTC") if at.tz is None else at).tz_convert("Asia/Tokyo")
             vol = m.get("regularMarketVolume")
             return at, float(price), float(vol) if vol else None
         except Exception as exc:  # noqa: BLE001
