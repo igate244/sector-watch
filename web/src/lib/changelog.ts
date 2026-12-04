@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  { v: '0.26.1', date: '2026-12-04', items: ['FA・計測のナブテスコを長野計器に入れ替え'] },
   {
     v: '0.26.0',
     date: '2026-12-04',
