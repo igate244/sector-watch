@@ -183,6 +183,57 @@ def download_intraday(tickers: list[str], until: str | None = None) -> dict[str,
     return out
 
 
+def fill_closes_from_quotes(closes: dict[str, pd.Series], volumes: dict[str, pd.Series] | None,
+                            before: pd.Timestamp | None) -> pd.Timestamp | None:
+    """日足から直近の営業日の行が抜けているとき（Yahoo は早朝や週末に前日分が抜けることがある）、
+    銘柄ごとの「確定した終値」（チャートの regularMarketPrice。大引け後の時刻のもの）で補う。
+    分足の最後の値は大引けの値と食い違うので使わない。補った日を返す（補わなかったら None）。"""
+    def quote(t: str) -> tuple[pd.Timestamp, float, float | None] | None:
+        try:
+            tk = yf.Ticker(t)
+            tk.history(period="5d", interval="1d")
+            m = tk.history_metadata or {}
+            price, ts = m.get("regularMarketPrice"), m.get("regularMarketTime")
+            if not price or not ts:
+                return None
+            at = pd.Timestamp(ts) if isinstance(ts, (pd.Timestamp, str)) else pd.Timestamp(int(ts), unit="s", tz="UTC")
+            at = (at.tz_localize("UTC") if at.tz is None else at).tz_convert("Asia/Tokyo")
+            vol = m.get("regularMarketVolume")
+            return at, float(price), float(vol) if vol else None
+        except Exception as exc:  # noqa: BLE001
+            print(f"[prices] {t} の確定値を取れませんでした: {exc}")
+            return None
+
+    q = quote(N225)
+    if q is None:
+        return None
+    at = q[0]
+    day = pd.Timestamp(at.date())
+    # 大引け（15:30）後の確定値だけ使う。場中の値や、まだ場中の今日の分は使わない
+    if at.hour * 60 + at.minute < 15 * 60 + 25 or (before is not None and day >= before):
+        return None
+    if N225 in closes and closes[N225].index[-1] >= day:
+        return None
+    filled = 0
+    for t, s in list(closes.items()):
+        if s.index[-1] >= day:
+            continue
+        qt = q if t == N225 else quote(t)
+        if qt is None:
+            continue
+        t_at, price, vol = qt
+        if pd.Timestamp(t_at.date()) != day or t_at.hour * 60 + t_at.minute < 15 * 60 + 25:
+            continue  # 売買がなかった銘柄など。その日は埋めない
+        closes[t] = pd.concat([s, pd.Series({day: price})]).astype(float)
+        if volumes is not None and vol and t in volumes and volumes[t].index[-1] < day:
+            volumes[t] = pd.concat([volumes[t], pd.Series({day: vol})])
+        filled += 1
+    if not filled:
+        return None
+    print(f"[prices] 日足に {day:%m/%d} が無かったので、{filled} 銘柄を確定した終値で補いました")
+    return day
+
+
 def fill_recent_closes(ticker: str, s: pd.Series, before: pd.Timestamp | None) -> pd.Series:
     """日足の最新日が欠けているとき、5 分足の各日の最後の値で埋める（場中は Yahoo の日足から前日の行が抜けることがある）。
     before より前の日だけ使う（場中の途中の値は使わない）。"""

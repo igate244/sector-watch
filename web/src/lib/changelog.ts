@@ -10,6 +10,7 @@ export interface Release {
 }
 
 export const CHANGELOG: Release[] = [
+  { v: '0.27.1', date: '2026-12-05', items: ['早朝や週末に前の営業日の株価が抜けていても、確定した終値で補って公開できるように'] },
   {
     v: '0.27.0',
     date: '2026-12-05',
