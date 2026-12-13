@@ -10,10 +10,10 @@ import { dir, signedYen, yen } from '../lib/format';
 import { codeKey, decodeCsv, parseRakutenCsv, toTrade, type ParsedTrade } from '../lib/rakutenCsv';
 import { usePositions } from '../lib/useHoldings';
 import { Card, Chg, Count, Empty, Pct, Segmented, SettingsButton, SignalBadge, TopBar } from '../components/ui';
-import LineChart from '../components/LineChart';
+import StockChart from '../components/StockChart';
 import type { Position } from '../lib/holdings';
 import { shortName } from './SectorsScreen';
-import { chartDays, PERIOD_LABEL, retOf, usePeriod } from '../lib/period';
+import { PERIOD_LABEL, retOf, usePeriod } from '../lib/period';
 import { togglePin, usePins } from '../lib/pins';
 import { useHeldCodes } from '../lib/useHoldings';
 import { StockRow } from '../components/parts';
@@ -114,23 +114,12 @@ function PinnedView({ state, nav }: { state: DataState; nav: Nav }) {
       </Card>
       {d &&
         rows.map(({ s }) => {
-          const sector = d.sectors.find((x) => x.name === s.sector);
           return (
             <Card key={s.code}>
               <div className="list pin-head">
                 <StockRow s={s} compact showSector held={held.has(s.code)} onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
               </div>
-              <LineChart
-                unit="¥"
-                dates={d.dates}
-                days={chartDays(per)}
-                height={150}
-                series={[
-                  { label: shortName(s.name), values: s.series, kind: 'main' },
-                  ...(sector ? [{ label: `${s.sector}平均`, values: sector.series, kind: 'sector' as const }] : []),
-                  { label: '日経平均', values: d.market.n225.series, kind: 'market' },
-                ]}
-              />
+              <StockChart d={d} s={s} per={per} label={shortName(s.name)} height={150} />
             </Card>
           );
         })}
@@ -348,7 +337,6 @@ function HoldingRow({
   const { p, s } = r;
   const per = usePeriod();
   const hc = holdCheck(s, p.avg, d);
-  const sector = d.sectors.find((x) => x.name === s.sector);
   return (
     <div className="hrow" data-open={open}>
       <button type="button" className="hrow-main" onClick={onToggle} aria-expanded={open}>
@@ -396,17 +384,7 @@ function HoldingRow({
             ✦ このまま持ってて大丈夫？（Gemini に聞く）
           </button>
           <p className="note" style={{ margin: '0 0 2px' }}>チャート: {PERIOD_LABEL[per]}（期間は下のバー）</p>
-          <LineChart unit="¥"
-            dates={d.dates}
-            days={chartDays(per)}
-            height={160}
-            refLine={{ price: p.avg, label: '取得' }}
-            series={[
-              { label: shortName(s.name), values: s.series, kind: 'main' },
-              ...(sector ? [{ label: `${s.sector}平均`, values: sector.series, kind: 'sector' as const }] : []),
-              { label: '日経平均', values: d.market.n225.series, kind: 'market' },
-            ]}
-          />
+          <StockChart d={d} s={s} per={per} label={shortName(s.name)} height={160} refLine={{ price: p.avg, label: '取得' }} />
           <div className="btn-row">
             <button type="button" className="btn" onClick={() => nav.open({ kind: 'stock', code: p.code })}>
               銘柄の詳細

@@ -1,24 +1,20 @@
 import type { Nav } from '../App';
-import { HORIZONS, useStockIntraday, type DataState } from '../lib/data';
+import { HORIZONS, type DataState } from '../lib/data';
 import { HORIZON_LABEL, signed, signedYen, yen } from '../lib/format';
 import { usePositions } from '../lib/useHoldings';
 import { togglePin, usePinnedCodes } from '../lib/pins';
-import LineChart from '../components/LineChart';
+import StockChart from '../components/StockChart';
 import { askGemini, promptForEarnings, promptForStock } from '../lib/askGemini';
 import { Card, Chg, DecompBars, Empty, Pct, SignalBadge, sinceText, TopBar } from '../components/ui';
 import { Sources } from './TodayScreen';
-import { chartDays, decOf, PERIOD_LABEL, usePeriod } from '../lib/period';
-
-const STEP: Record<string, string> = { '5m': '5分足', '15m': '15分足', '60m': '60分足' };
+import { decOf, PERIOD_LABEL, usePeriod } from '../lib/period';
 
 export default function StockDetail({ state, code, nav }: { state: DataState; code: string; nav: Nav }) {
   const p = usePeriod();
   const positions = usePositions();
   const d = state.data;
   const s = d?.stocks.find((x) => x.code === code);
-  const sector = d?.sectors.find((x) => x.name === s?.sector);
   const pos = positions?.find((p) => p.code === code);
-  const intra = useStockIntraday(code, d?.asof);
   const pinned = usePinnedCodes().has(code);
 
   if (!d || !s) {
@@ -149,42 +145,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
       </Card>
 
       <Card title={`比較チャート（${PERIOD_LABEL[p]}）`}>
-        {(p === '1' || p === '5' || p === '20') && intra?.h[p] ? (
-          (() => {
-            const b = intra.h[p]!;
-            const lastDay = b.t[b.t.length - 1].slice(0, 10);
-            const md = (x: string) => `${Number(x.slice(5, 7))}/${Number(x.slice(8, 10))}`;
-            const hm = (x: string) => (x.slice(0, 10) === lastDay ? x.slice(11, 16) : '前日');
-            return (
-              <>
-                <LineChart unit="¥"
-                  dates={b.t}
-                  days={b.t.length - 1}
-                  fmtX={p === '1' ? hm : md}
-                  fmtRead={(x) => `${md(x)} ${x.slice(11, 16)}`}
-                  series={[
-                    { label: shortLabel(s.name), values: b.stock, kind: 'main' },
-                    ...(b.sector ? [{ label: `${s.sector}平均`, values: b.sector, kind: 'sector' as const }] : []),
-                    ...(b.n225 ? [{ label: '日経平均', values: b.n225, kind: 'market' as const }] : []),
-                  ]}
-                />
-                <p className="note" style={{ margin: '2px 0 0' }}>
-                  {STEP[b.interval] ?? b.interval}・前の日の終値を 0%
-                </p>
-              </>
-            );
-          })()
-        ) : (
-          <LineChart unit="¥"
-            dates={d.dates}
-            days={chartDays(p)}
-            series={[
-              { label: shortLabel(s.name), values: s.series, kind: 'main' },
-              ...(sector ? [{ label: `${s.sector}平均`, values: sector.series, kind: 'sector' as const }] : []),
-              { label: '日経平均', values: d.market.n225.series, kind: 'market' },
-            ]}
-          />
-        )}
+        <StockChart d={d} s={s} per={p} label={shortLabel(s.name)} note />
       </Card>
 
       <Card title={`値動きの内訳（${PERIOD_LABEL[p]}）`}>
