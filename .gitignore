@@ -7,3 +7,4 @@ web/public/data/
 site/
 .scratch/
 .env*
+*.tsbuildinfo
