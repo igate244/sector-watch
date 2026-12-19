@@ -1,8 +1,8 @@
 """
-Gemini の見立て: 買い候補の上位 10 銘柄を 1 つずつ Gemini（Hydrogen）に調べさせ、
+Gemini の見立て: 買い候補の上位 10 銘柄を 1 つずつ Gemini（Helium）に調べさせ、
 最後にその 10 件の見解からお勧めの上位 3 銘柄を選ばせる。夜の回だけ（1 晩 11 回）。
 
-PICKS_MODEL      使うモデル（既定: gemini-4-hydrogen）
+PICKS_MODEL      使うモデル（既定: gemini-helium）
 PICKS_N          調べる銘柄の数（既定: 10）
 PICKS_PER_SECTOR 同じセクターから選ぶ上限（既定: 3）
 PICKS_THINKING   考える量（low・medium・high・xhigh。既定: medium）
@@ -16,7 +16,7 @@ from datetime import datetime
 
 from . import news
 
-DEFAULT_MODEL = "gemini-4-hydrogen"
+DEFAULT_MODEL = "gemini-helium"
 # 費用の目安（1 Mトークンあたりのドル。入力, 出力）。画面に「今夜いくらくらい」を出すためだけに使う
 PRICE_USD = {"gemini-4-hydrogen": (1.50, 7.50), "gemini-helium": (1.50, 7.50)}
 YEN_PER_USD = 155

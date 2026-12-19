@@ -19,7 +19,7 @@ on:
         type: boolean
         default: true
       picks_model:
-        description: "夜の見立てに使うモデル（空なら既定の gemini-4-hydrogen）。比べたいときだけ"
+        description: "夜の見立てに使うモデル（空なら既定の gemini-helium）。比べたいときだけ"
         type: string
         default: ""
       picks_thinking:

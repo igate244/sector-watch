@@ -189,7 +189,7 @@ trades: id, date, code, name, side(buy|sell), price, qty, account(NISA|特定|�
 - 1 晩 11 回。同じ日に済んでいれば呼ばない（手動の Run workflow は呼び直す）。push 時は前回の結果を使う
 - latest.json の `picks`: {asof, model, items[], top3[{code, reason}], overall, usage{calls, in, out, yen}}
 - 考える量は thinkingLevel=medium（11/19 の実測・8 回: low 約 20 円で強気に偏る／medium 約 38 円で根拠が具体的／high 約 69 円。medium に決定）
-- 環境変数: PICKS_MODEL（既定 gemini-4-hydrogen）、PICKS_N（既定 10）、PICKS_THINKING（既定 medium）
+- 環境変数: PICKS_MODEL（既定 gemini-helium）、PICKS_N（既定 10）、PICKS_THINKING（既定 medium）
 
 ## 休場日（v0.21.1〜）
 
@@ -241,3 +241,15 @@ trades: id, date, code, name, side(buy|sell), price, qty, account(NISA|特定|�
 - 出るのは 4 日に 1 日くらい（0 件の日 76%）なので、今の買い候補は残し、その中の印と絞り込みにした
 - 監視銘柄は今のリストで過去をやり直しているので、生き残った銘柄に偏っている（どの案も同じ条件）
 
+
+## 見立てのモデルを Helium に（2026-12-19）
+
+同じ日のデータ（12/18 終値・7 回）で比べた結果:
+
+| 設定 | 費用 | 中身 |
+|---|---|---|
+| Helium・medium | 約 20 円 | Hydrogen とほぼ同じ見解・根拠。短く言い切る |
+| Hydrogen・medium | 約 32 円 | 少し細かい |
+| Helium・high | 約 44 円 | 独自の材料まで拾うが長く、月 1,450 円で枠ぎりぎり |
+
+→ Helium・medium を採用（月 650 円前後）。比べたいときは手動実行の picks_model / picks_thinking で切り替える。
