@@ -5,7 +5,7 @@ import { Card } from './ui';
 
 const VIEW_CLASS: Record<PickView, string> = { 買い: 'badge-buy', 様子見: 'badge-watch', 見送り: 'badge-caution' };
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
-const modelName = (m: string) => (m.includes('hydrogen') ? 'Hydrogen' : m.replace(/^gemini-/, ''));
+const modelName = (m: string) => (m.includes('hydrogen') ? 'Hydrogen' : m.includes('helium') ? 'Helium' : m.replace(/^gemini-/, ''));
 
 function ViewTag({ v }: { v: PickView | null }) {
   if (!v) return <span className="badge badge-watch">不明</span>;

@@ -18,6 +18,10 @@ on:
         description: "今日のニュース確認が済んでいても Gemini を呼び直す"
         type: boolean
         default: true
+      picks_model:
+        description: "夜の見立てに使うモデル（空なら既定の gemini-4-hydrogen）。比べたいときだけ"
+        type: string
+        default: ""
 
 permissions:
   contents: write   # 夜の判定の履歴（history/signals.csv）をコミットするため
@@ -50,6 +54,7 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}       # 未設定なら Google ニュースの見出しだけ
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          PICKS_MODEL: ${{ github.event_name == 'workflow_dispatch' && inputs.picks_model || '' }}
           NEWS_MAX_CALLS: ${{ vars.NEWS_MAX_CALLS || '30' }}
           # push のときは Gemini を呼ばず、公開中の前回の判定を使い回す
           NEWS_MODE: ${{ github.event_name == 'push' && 'reuse' || '' }}

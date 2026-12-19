@@ -18,7 +18,7 @@ from . import news
 
 DEFAULT_MODEL = "gemini-4-hydrogen"
 # 費用の目安（1 Mトークンあたりのドル。入力, 出力）。画面に「今夜いくらくらい」を出すためだけに使う
-PRICE_USD = {"gemini-4-hydrogen": (1.50, 7.50)}
+PRICE_USD = {"gemini-4-hydrogen": (1.50, 7.50), "gemini-helium": (1.50, 7.50)}
 YEN_PER_USD = 155
 VIEWS = ("買い", "様子見", "見送り")
 
