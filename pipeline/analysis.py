@@ -76,14 +76,18 @@ def compound(daily: pd.Series, h: int) -> float | None:
     return float((1 + tail.fillna(0)).prod() - 1)
 
 
-def beta(y: pd.Series, x: pd.Series) -> float:
-    df = pd.concat([y, x], axis=1).iloc[-BETA_WINDOW:].dropna()
-    if len(df) < BETA_MIN_DAYS:
+def beta(y: np.ndarray | pd.Series, x: np.ndarray | pd.Series) -> float:
+    """x（物差し）が 1 動いたとき y が何動くか。y と x は同じ営業日にそろえてあること。"""
+    y, x = np.asarray(y, dtype=float)[-BETA_WINDOW:], np.asarray(x, dtype=float)[-BETA_WINDOW:]
+    ok = ~(np.isnan(y) | np.isnan(x))
+    if ok.sum() < BETA_MIN_DAYS:
         return 1.0
-    vx = df.iloc[:, 1].var()
-    if not vx or vx <= 0:
+    y, x = y[ok], x[ok]
+    dx = x - x.mean()
+    vx = float(dx @ dx)
+    if vx <= 0:
         return 1.0
-    return float(np.clip(df.iloc[:, 0].cov(df.iloc[:, 1]) / vx, 0.0, 3.0))
+    return float(np.clip(float(dx @ (y - y.mean())) / vx, 0.0, 3.0))
 
 
 def decompose(r: float | None, rm: float | None, b: float,
@@ -196,34 +200,65 @@ def rise_check(s: pd.Series, vol: pd.Series | None, rel20: float | None,
     return {"score": len(hits), "hits": hits, "near_high": _f(near), "ext50": _f(ext), "vol_ratio": _f(vr, 2)}
 
 
-def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
-            volumes: dict[str, pd.Series] | None = None, prev_labels: dict[str, str] | None = None) -> dict:
-    """銘柄ごと・セクターごとの指標を計算する。prev_labels は前の営業日の判定（コード → 判定。入りと抜けの幅に使う）。"""
-    tickers = [w["code"] + ".T" for w in watch if w["code"] + ".T" in closes]
-    px = align({t: closes[t] for t in tickers}, market)
-    rets = px.pct_change(fill_method=None)
-    mret = market.pct_change(fill_method=None)
+class Panel:
+    """全銘柄の終値を物差しの営業日にそろえた表と、日ごとの騰落率。
+    成績のやり直しは同じ表を 1 日ずつ短く切って使う（毎日そろえ直すと、その分だけ時間がかかるため）。
+    そろえ方も騰落率も過去の値だけで決まるので、あとから切っても「その日までの株価で計算した」のと同じになる。"""
+
+    def __init__(self, px: pd.DataFrame, rets: pd.DataFrame, market: pd.Series, mret: pd.Series):
+        self.px, self.rets, self.market, self.mret = px, rets, market, mret
+
+    @classmethod
+    def build(cls, watch: list[dict], closes: dict[str, pd.Series], market: pd.Series) -> "Panel":
+        tickers = [w["code"] + ".T" for w in watch if w["code"] + ".T" in closes]
+        px = align({t: closes[t] for t in tickers}, market)
+        return cls(px, px.pct_change(fill_method=None), market, market.pct_change(fill_method=None))
+
+    def upto(self, n: int) -> "Panel":
+        """始めから n 営業日ぶん"""
+        return Panel(self.px.iloc[:n], self.rets.iloc[:n], self.market.iloc[:n], self.mret.iloc[:n])
+
+
+def analyze(watch: list[dict], closes: dict[str, pd.Series] | None, market: pd.Series | None,
+            volumes: dict[str, pd.Series] | None = None, prev_labels: dict[str, str] | None = None,
+            panel: Panel | None = None, light: bool = False) -> dict:
+    """銘柄ごと・セクターごとの指標を計算する。prev_labels は前の営業日の判定（コード → 判定。入りと抜けの幅に使う）。
+    panel を渡すと closes と market の代わりにそれを使う。
+    light=True は判定だけが要るとき（成績のやり直し）。チャート用の値の並びとセクターの集計を省く。"""
+    panel = panel or Panel.build(watch, closes or {}, market)
+    market, mret = panel.market, panel.mret
+    # 株価がまだ 1 日もない銘柄（上場したばかり。成績のやり直しで上場前の日を計算するとき）は外す
+    has = panel.px.notna().any()
+    px = panel.px if has.all() else panel.px.loc[:, has]
+    rets = panel.rets if has.all() else panel.rets.loc[:, has]
 
     sectors: dict[str, list[str]] = {}
     for w in watch:
         if w["code"] + ".T" in px.columns:
             sectors.setdefault(w["sector"], []).append(w["code"] + ".T")
 
-    betas = {t: beta(rets[t], mret) for t in px.columns}
-    rm20 = period_return(market, 20)
+    pv, rv, mv = px.to_numpy(dtype=float), rets.to_numpy(dtype=float), mret.to_numpy(dtype=float)
+    col = {t: j for j, t in enumerate(px.columns)}
+    betas = {t: beta(rv[:, j], mv) for t, j in col.items()}
+    rm = {h: period_return(market, h) for h in HORIZONS}
+    rm20 = rm[20]
     # セクター平均の 20 日（TOPIX との差）。初動の「セクターも強い」に使う
     sector_rel: dict[str, float | None] = {}
     for name, members in sectors.items():
         r = compound(rets[members].mean(axis=1, skipna=True), 20)
         sector_rel[name] = None if r is None or rm20 is None else r - rm20
-    pr = {(t, h): period_return(px[t], h) for t in px.columns for h in HORIZONS}
+    pr: dict[tuple[str, int], float | None] = {}
+    for h in HORIZONS:
+        a, b = (pv[-1 - h], pv[-1]) if len(pv) > h else (np.full(len(col), np.nan),) * 2
+        for t, j in col.items():
+            pr[(t, h)] = float(b[j] / a[j] - 1) if a[j] > 0 and not np.isnan(b[j]) else None
 
     stocks: list[dict] = []
     for w in watch:
         t = w["code"] + ".T"
         if t not in px.columns:
             continue
-        s = px[t]
+        v = pv[:, col[t]]
         # セクターの基準は「自分以外の銘柄の中央値」。平均だと、1 銘柄の急落が
         # ほかの銘柄のセクター要因に混ざってしまう（個別の悪材料が見えにくくなる）
         others = [o for o in sectors[w["sector"]] if o != t]
@@ -232,19 +267,21 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         dec = {}
         for h in HORIZONS:
             r = pr[(t, h)]
-            rm = period_return(market, h)
             vals = [pr[(o, h)] for o in others if pr[(o, h)] is not None]
             rsx = float(np.median(vals)) if vals else None
-            dec[str(h)] = decompose(r, rm, b, rsx, bsx)
+            dec[str(h)] = decompose(r, rm[h], b, rsx, bsx)
 
-        valid = s.dropna()
-        last = float(valid.iloc[-1])
-        hi60 = valid.iloc[-60:].max()
-        y1 = valid.iloc[-250:]
+        ok = ~np.isnan(v)
+        valid = v[ok]
+        last = float(valid[-1])
+        hi60 = float(valid[-60:].max())
+        y1 = valid[-250:]
         dd60 = last / hi60 - 1 if hi60 > 0 else None
-        span = y1.max() - y1.min()
-        pos1y = (last - y1.min()) / span if span > 0 else None
-        vol = rets[t].iloc[-60:].std()
+        span = float(y1.max() - y1.min())
+        pos1y = (last - float(y1.min())) / span if span > 0 else None
+        rr = rv[-60:, col[t]]
+        rr = rr[~np.isnan(rr)]
+        vol = float(rr.std(ddof=1)) if len(rr) > 1 else None
         r20 = dec["20"]["r"] if dec["20"] else None
         z20 = r20 / (vol * math.sqrt(20)) if (r20 is not None and vol and vol > 0) else None
         label, reason = classify(dec["20"], dec["5"], dd60, (prev_labels or {}).get(w["code"]))
@@ -254,7 +291,7 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         rise = None
         if label == "none":
             rel20 = None if r20 is None or rm20 is None else r20 - rm20
-            rise = rise_check(s, (volumes or {}).get(t), rel20, sector_rel.get(w["sector"]))
+            rise = rise_check(px[t], (volumes or {}).get(t), rel20, sector_rel.get(w["sector"]))
             if rise and {"60日高値を更新", "直前に値幅が収縮"} <= set(rise["hits"]):
                 label = "rise"
                 reason = "もみ合いで値幅が縮んだあと、60 日高値を抜けた。" + "・".join(rise["hits"][2:] or ["ほかの条件は該当なし"])
@@ -262,12 +299,14 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
                 rise = None
         stocks.append({
             "code": w["code"], "name": w["name"], "sector": w["sector"], "memo": w["memo"],
-            "last": _f(last, 2), "asof": valid.index[-1].strftime("%Y-%m-%d"),
+            "last": _f(last, 2), "asof": px.index[np.flatnonzero(ok)[-1]].strftime("%Y-%m-%d"),
             "dec": dec, "beta": _f(b, 2), "dd60": _f(dd60), "pos1y": _f(pos1y, 3), "z20": _f(z20, 2),
             "signal": {"label": label, "reason": reason, **({"strict": True} if strict else {})},
             "rise": rise,
-            "series": [_f(v, 2) for v in s.iloc[-250:]],
+            "series": [] if light else [_f(x, 2) for x in v[-250:]],
         })
+    if light:
+        return {"stocks": stocks, "sectors": []}
 
     sector_out: list[dict] = []
     for name, members in sectors.items():
@@ -276,8 +315,8 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         dec = {}
         for h in HORIZONS:
             r = compound(sr, h)
-            rm = period_return(market, h)
-            dec[str(h)] = None if r is None or rm is None else {"r": _f(r), "m": _f(b * rm), "s": _f(r - b * rm)}
+            m = rm[h]
+            dec[str(h)] = None if r is None or m is None else {"r": _f(r), "m": _f(b * m), "s": _f(r - b * m)}
         level = (1 + sr.iloc[-250:].fillna(0)).cumprod()
         sector_out.append({
             "name": name, "beta": _f(b, 2), "dec": dec,

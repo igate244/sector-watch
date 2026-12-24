@@ -4,6 +4,7 @@ import { exportAll, importAll } from '../lib/db';
 import * as drive from '../lib/drive';
 import { Card, TopBar } from '../components/ui';
 import type { Nav } from '../App';
+import { jstDay } from '../lib/format';
 import { CHANGELOG, VERSION } from '../lib/changelog';
 
 export default function SettingsScreen({ state, nav }: { state: DataState; nav: Nav }) {
@@ -127,7 +128,7 @@ function Backup() {
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `sector-watch_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `sector-watch_${jstDay()}.json`;
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -201,7 +202,7 @@ function Backup() {
               ))}
             </ul>
           )}
-          <p className="muted small">接続中は、起動時に前回から 12 時間以上あいていれば自動でバックアップする。</p>
+          <p className="muted small">接続は 1 時間で切れるので、自動では保存されない。ときどき「バックアップ」を押すこと。</p>
         </>
       ) : (
         <p className="muted small">Google ドライブ連携は未設定（README の手順を参照）。下の JSON 書き出しは使える。</p>
@@ -222,7 +223,15 @@ function Backup() {
         onChange={async (e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) await restore(JSON.parse(await f.text()));
+          if (!f) return;
+          let data: unknown;
+          try {
+            data = JSON.parse(await f.text());
+          } catch {
+            setMsg('ファイルを読めませんでした（JSON ではないか、途中で切れています）');
+            return;
+          }
+          await restore(data);
         }}
       />
       {msg && <p className="small">{msg}</p>}

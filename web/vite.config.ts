@@ -35,6 +35,18 @@ export default defineConfig({
         globIgnores: ['data/**'],
         runtimeCaching: [
           {
+            // 長い履歴は大きい（約 280KB）うえ週 1 回しか変わらない。版（?v=）が同じなら端末の控えを使う
+            urlPattern: ({ url }) => url.pathname.endsWith('/data/history.json'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'data-history', cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 1 } },
+          },
+          {
+            // 銘柄ごとの分足は別の置き場にする。一緒にすると、銘柄をいくつか開いただけで latest.json が追い出され、圏外で開けなくなる
+            urlPattern: ({ url }) => url.pathname.includes('/data/intraday/'),
+            handler: 'NetworkFirst',
+            options: { cacheName: 'data-intraday', networkTimeoutSeconds: 8, expiration: { maxEntries: 40 } },
+          },
+          {
             urlPattern: ({ url }) => url.pathname.includes('/data/'),
             handler: 'NetworkFirst',
             options: { cacheName: 'data', networkTimeoutSeconds: 8, expiration: { maxEntries: 10 } },

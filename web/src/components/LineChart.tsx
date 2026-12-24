@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { dateJa, signed } from '../lib/format';
+import { dateJa, signed, tickPct } from '../lib/format';
 
 /**
  * 期間の始めを 0% にそろえた比較チャート（最大 3 本: 銘柄・セクター・日経平均）。
@@ -172,7 +172,7 @@ export default function LineChart({ dates, series, days, height = 220, refLine, 
           <g key={t}>
             <line x1={PAD.left} x2={PAD.left + iw} y1={y(t)} y2={y(t)} className={t === 0 ? 'axis-zero' : 'grid'} />
             <text x={PAD.left - 6} y={y(t) + 4} className="tick" textAnchor="end">
-              {Math.round(t * 100)}%
+              {tickPct(t, step)}
             </text>
           </g>
         ))}

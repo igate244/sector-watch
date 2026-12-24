@@ -23,7 +23,7 @@ export function SignalBadge({ label, days, capped }: { label: SignalLabel; days?
       {days === 1 ? (
         <span className="badge-new">新</span>
       ) : days ? (
-        <span className="badge-days num">{capped ? '長期' : `${days}日目`}</span>
+        <span className="badge-days num">{capped && days >= 100 ? '長期' : `${days}日目`}</span>
       ) : null}
     </span>
   );
@@ -129,30 +129,6 @@ export function Count({ n, kind }: { n: number; kind?: string }) {
     <span className="count" data-kind={kind}>
       {n}
     </span>
-  );
-}
-
-/** 小さな推移の線。最後の値と最初の値で色を決める */
-export function Sparkline({ values, days = 60 }: { values: (number | null)[]; days?: number }) {
-  const xs = values.slice(-days - 1);
-  const pts = xs.map((v, i) => [i, v] as const).filter((p): p is readonly [number, number] => p[1] != null);
-  if (pts.length < 2) return null;
-  const W = 120;
-  const H = 34;
-  const ys = pts.map((p) => p[1]);
-  const lo = Math.min(...ys);
-  const hi = Math.max(...ys);
-  const sx = (i: number) => (i / (xs.length - 1)) * W;
-  const sy = (v: number) => (hi === lo ? H / 2 : 2 + (1 - (v - lo) / (hi - lo)) * (H - 4));
-  const line = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join('');
-  const area = `${line}L${sx(pts[pts.length - 1][0]).toFixed(1)},${H}L${sx(pts[0][0]).toFixed(1)},${H}Z`;
-  const first = pts[0][1];
-  return (
-    <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" data-dir={dir(pts[pts.length - 1][1] / first - 1)} aria-hidden>
-      <line x1="0" x2={W} y1={sy(first)} y2={sy(first)} vectorEffect="non-scaling-stroke" />
-      <path className="a" d={area} />
-      <path className="l" d={line} vectorEffect="non-scaling-stroke" />
-    </svg>
   );
 }
 

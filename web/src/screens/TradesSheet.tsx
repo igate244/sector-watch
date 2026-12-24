@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Nav } from '../App';
 import { loadCodes, type DataState } from '../lib/data';
 import { db, newId, type Side, type Trade } from '../lib/db';
-import { yen } from '../lib/format';
+import { jstDay, yen } from '../lib/format';
 import { Card, Empty, TopBar } from '../components/ui';
 
 /** 1 銘柄の取引の一覧と、記録の追加・修正・削除 */
@@ -90,9 +90,8 @@ function TradeForm({
   state: DataState;
   onDone: () => void;
 }) {
-  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const [f, setF] = useState({
-    date: initial?.date ?? today,
+    date: initial?.date ?? jstDay(),
     code: initial?.code ?? code,
     name: initial?.name ?? name,
     side: (initial?.side ?? 'buy') as Side,
@@ -178,8 +177,10 @@ function TradeForm({
         <label>
           口座
           <select value={f.account} onChange={(e) => setF({ ...f, account: e.target.value })}>
-            {ACCOUNTS.map((a) => (
-              <option key={a}>{a}</option>
+            {(ACCOUNTS.includes(f.account) ? ACCOUNTS : [f.account, ...ACCOUNTS]).map((a) => (
+              <option key={a} value={a}>
+                {a || '未設定'}
+              </option>
             ))}
           </select>
         </label>

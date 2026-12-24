@@ -16,7 +16,7 @@ const ROWS: ['buy' | 'strict' | 'rise' | 'caution' | 'watch', string][] = [
 /** 成績: 過去の毎日に今の判定をやり直し、判定が出た日から 5・10・20 日後に TOPIX より上がったかを数える */
 export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav }) {
   const d = state.data;
-  const t = useTrack(d?.asof);
+  const t = useTrack(d?.generated_at);
   const [h, setH] = useState<'5' | '10' | '20'>('10');
   const [all, setAll] = useState(false);
 
@@ -63,7 +63,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
                 const s = (t.signals as Record<string, Record<string, TrackStat | null> | undefined>)[k]?.[h];
                 return <StatRow key={k} name={name} s={s ?? null} base={t.base[h]} />;
               })}
-              <StatRow name="全銘柄（基準）" s={t.base[h]} base={null} isBase />
+              <StatRow name="全銘柄" s={t.base[h]} base={null} isBase />
             </div>
             <p className="note" style={{ marginTop: 8 }}>
               勝率＝TOPIX より上がった割合。平均・真ん中＝TOPIX 比（銘柄の騰落率 − TOPIX の騰落率）。

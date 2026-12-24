@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { dateJa, signed } from '../lib/format';
+import { useState } from 'react';
+import { dateJa, signed, tickPct } from '../lib/format';
+import { niceStep, useWidth } from './LineChart';
 
 /**
  * セクターの構成銘柄をまとめて見る大きなチャート。期間の始めを 0% にそろえる。
@@ -34,15 +35,8 @@ export default function MultiChart({
   onSelect: (key: string | null) => void;
   height?: number;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(340);
+  const [ref, w] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
-  useEffect(() => {
-    if (!ref.current) return;
-    const ro = new ResizeObserver(([e]) => setW(Math.max(240, e.contentRect.width)));
-    ro.observe(ref.current);
-    return () => ro.disconnect();
-  }, []);
 
   const n = dates.length;
   const start = Math.max(0, n - 1 - days);
@@ -78,9 +72,7 @@ export default function MultiChart({
     });
     return d;
   };
-  const raw = (hi - lo) / 4;
-  const p10 = 10 ** Math.floor(Math.log10(raw));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * p10).find((s) => s >= raw) ?? raw;
+  const step = niceStep(hi - lo);
   const ticks: number[] = [];
   for (let t = Math.ceil(lo / step) * step; t <= hi; t += step) ticks.push(t);
 
@@ -149,7 +141,7 @@ export default function MultiChart({
           <g key={t}>
             <line x1={PAD.left} x2={w - PAD.right} y1={y(t)} y2={y(t)} className={Math.abs(t) < 1e-9 ? 'axis-zero' : 'grid'} />
             <text x={PAD.left - 6} y={y(t) + 3} textAnchor="end" className="tick">
-              {Math.round(t * 100)}%
+              {tickPct(t, step)}
             </text>
           </g>
         ))}

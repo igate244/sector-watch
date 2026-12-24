@@ -67,8 +67,13 @@ class Gemini:
                     API.format(model=self.model), json=body, timeout=120,
                     headers={"x-goog-api-key": self.key, "Content-Type": "application/json"},
                 )
-                if resp.status_code == 429 and attempt == 0:
-                    time.sleep(30)
+                if resp.status_code == 429:
+                    if attempt == 0:
+                        time.sleep(30)
+                        continue
+                    self.left = 0  # 待っても断られるなら上限切れ。残りの銘柄で 30 秒ずつ待ち続けない
+                if resp.status_code in (500, 502, 503, 504) and attempt == 0:
+                    time.sleep(10)  # 混雑などの一時的な失敗は 1 回だけ聞き直す（失敗した分に費用はかからない）
                     continue
                 if resp.status_code == 400 and self.thinking and "think" in resp.text.lower() and attempt == 0:
                     # このモデルが考える量の指定を受け付けないときは、指定なしで聞き直す
@@ -100,6 +105,8 @@ class Gemini:
                     {"title": c["web"].get("title", ""), "url": c["web"].get("uri", "")}
                     for c in chunks if "web" in c
                 ][:5]
+                if not text.strip():
+                    raise RuntimeError(f"答えが空でした（{cand.get('finishReason', '理由不明')}）")
                 return text, sources
             except Exception as exc:  # noqa: BLE001
                 msg = str(exc)

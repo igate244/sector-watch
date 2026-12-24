@@ -17,6 +17,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -31,18 +32,40 @@ from . import analysis, events, history, news, picks, prices, track, watchlist
 ORDER = {"buy": 0, "caution": 1, "rise": 2, "watch": 3, "none": 4}
 
 
+NEWS_KEEP_DAYS = 14  # Gemini の「悪材料あり」で要注意にするのは、確認からこの日数まで
+
+
 def load_prev(out: Path) -> dict:
+    """公開中の前回の結果。Gemini の確認・見立て・前回の決算日はここにしかないので、
+    通信の失敗で読めないまま空として進めると、全部消えたものを公開してしまう。読めなければ中止する。"""
     url = os.environ.get("PREV_URL", "").strip()
-    try:
-        if url:
-            resp = requests.get(url, timeout=30)
-            if resp.ok:
-                return resp.json()
-        elif (out / "latest.json").exists():
-            return json.loads((out / "latest.json").read_text(encoding="utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        print(f"[prev] 前回の結果を読めませんでした: {exc}")
-    return {}
+    if not url:
+        f = out / "latest.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    why = ""
+    for attempt in range(4):
+        if attempt:
+            time.sleep(10 * attempt)
+        try:
+            # 公開したばかりだと途中のキャッシュが古い結果を返すことがあるので、毎回違う URL で読む
+            resp = requests.get(url, params={"t": int(time.time())}, timeout=30)
+            if resp.status_code == 404:
+                return {}  # まだ一度も公開していない
+            resp.raise_for_status()
+            return resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            why = str(exc)
+            print(f"[prev] 前回の結果を読めませんでした（{attempt + 1} 回目）: {exc}")
+    raise SystemExit(f"公開中の結果を読めないので中止します（公開中のものはそのまま残ります）: {why}")
+
+
+def skip_run(why: str) -> None:
+    """今回は公開しない。Actions は失敗（赤）にせず、公開中のものをそのまま残す。"""
+    print(f"[skip] {why}")
+    gh_out = os.environ.get("GITHUB_OUTPUT")
+    if gh_out:
+        with open(gh_out, "a", encoding="utf-8") as f:
+            f.write("skip=true\n")
 
 
 def benchmark(market: pd.Series, topix: pd.Series | None, notes: list[str]) -> tuple[pd.Series, str]:
@@ -60,11 +83,28 @@ def benchmark(market: pd.Series, topix: pd.Series | None, notes: list[str]) -> t
     return market, "n225"
 
 
+def news_order(st: dict, old: dict | None, prev_label: str | None) -> tuple:
+    """Gemini に確認させる順番。1 晩に聞ける数より対象が多いので、
+    毎晩確かめるのは買い候補と初動候補。残りはまだ確認していないもの・新しく要注意になったものを先に、
+    あとは確認が古い順に回す（いつも同じ銘柄が後回しになり、何日も前の判定が残り続けるのを防ぐ）。"""
+    label = st["signal"]["label"]
+    z = st.get("z20") or 0
+    if label == "buy":
+        return (0, "", z)
+    if label == "rise":
+        return (1, "", z)
+    checked = old.get("asof") or "" if old and old.get("by") == "gemini" and old.get("kind", "drop") == "drop" else ""
+    if not checked or (label == "caution" and prev_label != "caution"):
+        return (2, "", ORDER[label], z)
+    return (3, checked, ORDER[label], z)
+
+
 def attach_news(stocks: list[dict], prev: dict, asof: str, market_r20: float | None,
                 g: news.Gemini | None) -> None:
     prev_news = {s["code"]: s.get("news") for s in prev.get("stocks", [])}
+    prev_label = {s["code"]: s["signal"]["label"] for s in prev.get("stocks", [])}
     targets = [s for s in stocks if s["signal"]["label"] != "none"]
-    targets.sort(key=lambda s: (ORDER[s["signal"]["label"]], s.get("z20") or 0))
+    targets.sort(key=lambda s: news_order(s, prev_news.get(s["code"]), prev_label.get(s["code"])))
     for st in targets:
         kind = "rise" if st["signal"]["label"] == "rise" else "drop"
         old = prev_news.get(st["code"])
@@ -78,7 +118,8 @@ def attach_news(stocks: list[dict], prev: dict, asof: str, market_r20: float | N
                 # 前回の結果があればそれを使う（毎回 RSS を叩くと断られる）。無いときだけ見出しを取りに行く
                 st["news"] = old if old and old.get("kind", "drop") == kind else news.headlines(st["name"])
         n = st.get("news")
-        if n and n.get("bad_news") is True and st["signal"]["label"] in ("buy", "watch"):
+        fresh = n and (pd.Timestamp(asof) - pd.Timestamp(n.get("asof") or "1970-01-01")).days <= NEWS_KEEP_DAYS
+        if fresh and n.get("bad_news") is True and st["signal"]["label"] in ("buy", "watch"):
             st["signal"] = {
                 "label": "caution",
                 "reason": st["signal"]["reason"].split("。")[0] + "。Gemini が個別の悪材料を見つけた",
@@ -129,8 +170,6 @@ def write_stock_intraday(out: Path, rows: list[dict], intra: dict, asof: str) ->
 
 # 長い履歴の始まり。保有タブの「売買だけの資産推移」で 1 年より前を描くため
 HISTORY_START = "2024-01-04"
-
-
 HISTORY_DAYS = 7   # 作ってからこの日数は、公開中のものをそのまま使い回す
 
 
@@ -144,7 +183,7 @@ def load_history(out: Path) -> dict | None:
         f = out / "history.json"
         return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
     except Exception as exc:  # noqa: BLE001
-        print(f"[history] 公開中のものを読めませんでした: {exc}")
+        print(f"[long] 公開中のものを読めませんでした: {exc}")
         return None
 
 
@@ -164,11 +203,12 @@ def history_stale(h: dict | None, codes: list[str], asof: str, closes: dict[str,
     return None
 
 
-def write_history(out: Path, rows: list[dict], asof: str, closes: dict[str, pd.Series]) -> None:
+def write_history(out: Path, rows: list[dict], asof: str, closes: dict[str, pd.Series]) -> str:
     """銘柄ごとの長い日足を data/history.json に書く（保有タブだけが読む）。配当は調整しない実際の値段。
     いまの銘柄リストに加えて、リストから外した銘柄（config/history_extra.csv）も入れる。
     取り直すのは週 1 回と、銘柄が増えた・分割があったときだけ。それ以外は公開中のものを使い回し、
-    新しい日のぶんは画面が latest.json で補う。"""
+    新しい日のぶんは画面が latest.json で補う。
+    戻り値は中身の版（ハッシュ）。画面は版が変わったときだけ読み直す（圧縮しても 280KB ほどあるため）。"""
     codes = [r["code"] for r in rows]
     extra_csv = prices.ROOT / "config" / "history_extra.csv"
     if extra_csv.exists():
@@ -189,8 +229,10 @@ def write_history(out: Path, rows: list[dict], asof: str, closes: dict[str, pd.S
                            for t in df.columns}}
     if not h:
         raise RuntimeError("長い履歴が取れませんでした")
-    (out / "history.json").write_text(json.dumps(h, separators=(",", ":")), encoding="utf-8")
-    print(f"[history] {len(h['close'])} 銘柄・{len(h['dates'])} 日ぶん（{'取り直し: ' + why if why else '使い回し'}）")
+    text = json.dumps(h, separators=(",", ":"))
+    (out / "history.json").write_text(text, encoding="utf-8")
+    print(f"[long] 長い履歴 {len(h['close'])} 銘柄・{len(h['dates'])} 日ぶん（{'取り直し: ' + why if why else '使い回し'}）")
+    return hashlib.sha1(text.encode()).hexdigest()[:10]
 
 
 def main() -> None:
@@ -201,6 +243,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()
 
+    prev = load_prev(out)
     rows, notes, source = watchlist.load()
     names = prices.load_names()
     for r in rows:
@@ -209,7 +252,8 @@ def main() -> None:
 
     tickers = [r["code"] + ".T" for r in rows] + [prices.N225, prices.TOPIX_ETF]
     volumes: dict = {}
-    closes = prices.download_closes(tickers, volumes=volumes)
+    split_raw: dict[str, list] = {}
+    closes = prices.download_closes(tickers, volumes=volumes, splits=split_raw)
     if prices.N225 not in closes:
         raise SystemExit("日経平均が取れなかったので中止します")
     # 場中（大引け 15:30 の少し後まで）に動いたときは、今日の途中の値を「終値」として出さないように今日の分を外す
@@ -218,8 +262,7 @@ def main() -> None:
     mode = os.environ.get("RUN_MODE", "").strip() or "news"
     if os.environ.get("NEWS_MODE") == "reuse" and now.hour * 60 + now.minute < 15 * 60 + 45:
         # 昼の回のあと、大引け前に push したときは、前場の途中経過のまま作り直す（前日の終値に戻さない）
-        early = load_prev(out)
-        if early.get("session") == "midday" and early.get("asof") == now.strftime("%Y-%m-%d"):
+        if prev.get("session") == "midday" and prev.get("asof") == now.strftime("%Y-%m-%d"):
             mode = "midday"
     # 昼の回は前場の途中の値をそのまま使う（画面では「前場・途中」と出す）。それ以外は場中なら今日の分を外す
     cut = None if mode == "midday" else (today if now.hour * 60 + now.minute < 15 * 60 + 45 else None)
@@ -249,30 +292,19 @@ def main() -> None:
     # 半導体が下げると日経も下げて「地合いにつられた下げ」に数えられてしまうため（2026-12 に日経平均から替えた）。
     # 営業日のそろえ方（カレンダー）と「データが古くないか」の確認は、これまでどおり日経平均で行う
     bench, bench_name = benchmark(market, topix, notes)
-    prev = load_prev(out)
     prev_asof = prev.get("asof", "")
     # 公開中のものが場中に作られた（＝途中の値）なら、それより古くなっても上書きしてよい
     gen = str(prev.get("generated_at", ""))
     prev_partial = gen[:10] == prev_asof and gen[11:16] < "15:45"
     if prev_asof and not prev_partial and market.index[-1].strftime("%Y-%m-%d") < prev_asof:
-        # 古いデータで新しい結果を上書きしない。失敗（赤）にはせず「今回は見送り」で終える。
-        # 公開中のものがそのまま残る。Yahoo の日足は早朝などに前日分が抜けることがある
-        print(f"[skip] 日経平均の最新日 {market.index[-1]:%Y-%m-%d} が公開中の {prev_asof} より古いので、今回は公開を見送ります")
-        gh_out = os.environ.get("GITHUB_OUTPUT")
-        if gh_out:
-            with open(gh_out, "a", encoding="utf-8") as f:
-                f.write("skip=true\n")
-            return
-        raise SystemExit(1)
+        # 古いデータで新しい結果を上書きしない。Yahoo の日足は早朝などに前日分が抜けることがある
+        skip_run(f"日経平均の最新日 {market.index[-1]:%Y-%m-%d} が公開中の {prev_asof} より古いので、今回は公開を見送ります")
+        return
     # 祝日など今日の取引がない日は、定時の回（cron-job.org から）を見送る。Gemini も呼ばない。
     # 手動の Run workflow（force）と push（画面の更新）はそのまま進める
     scheduled = os.environ.get("NEWS_MODE", "") != "reuse" and not os.environ.get("NEWS_FORCE")
     if scheduled and market.index[-1] < today:
-        print(f"[skip] 今日（{today:%Y-%m-%d}）は取引がない（休場）ので、今回は計算・公開を見送ります")
-        gh_out = os.environ.get("GITHUB_OUTPUT")
-        if gh_out:
-            with open(gh_out, "a", encoding="utf-8") as f:
-                f.write("skip=true\n")
+        skip_run(f"今日（{today:%Y-%m-%d}）は取引がない（休場）ので、今回は計算・公開を見送ります")
         return
     for r in rows:
         if r["code"] + ".T" not in closes:
@@ -345,10 +377,9 @@ def main() -> None:
             print(f"[picks] 失敗: {exc}")
 
     # 決算発表予定日と大きな予定（取れなくても続ける）
-    today = datetime.now(news.JST).date()
     try:
-        earn = events.earnings(rows, prev.get("stocks", []), today)
-        schedule = events.build(rows, earn, today)
+        earn = events.earnings(rows, prev.get("stocks", []), now.date())
+        schedule = events.build(rows, earn, now.date())
     except Exception as exc:  # noqa: BLE001
         print(f"[events] 失敗: {exc}")
         earn, schedule = {s["code"]: s.get("earnings") for s in prev.get("stocks", [])}, prev.get("events", [])
@@ -357,13 +388,31 @@ def main() -> None:
 
     # ついでに「今の判定がいつから続いているか」を各銘柄に付ける（成績表は先に計算してある）
     since = (tr or {}).pop("since", {}) if tr else {}
+    past = history.PATH.read_text(encoding="utf-8") if history.PATH.exists() else ""
+    days = [f"{x:%Y-%m-%d}" for x in idx]
     for st in res["stocks"]:
         x = since.get(st["code"])
+        if st["signal"]["label"] == "caution":
+            # Gemini の悪材料で要注意に変わった日は、やり直し計算には出てこない。毎晩の履歴からも数えて、長いほうにする
+            y = history.streak(past, st["code"], "caution", asof, days)
+            if y and (not x or x["label"] != "caution" or y["days"] > x["days"]):
+                x = y
         if x and x["label"] == st["signal"]["label"]:
             st["signal"]["since"] = x["date"]
             st["signal"]["days"] = x["days"]
             if x["capped"]:
                 st["signal"]["capped"] = True
+
+    try:
+        history_v = write_history(out, rows, asof, closes)
+    except Exception as exc:  # noqa: BLE001 — なくても画面は 1 年ぶんで動く
+        print(f"[long] 失敗: {exc}")
+        history_v = None
+    codes = {r["code"] for r in rows}
+    splits = prices.merge_splits(prev.get("splits") or {},
+                                 {t: x for t, x in split_raw.items() if t.removesuffix(".T") in codes},
+                                 f"{market.index[0]:%Y-%m-%d}")
+    print(f"[splits] 株式分割のあった銘柄 {len(splits)}: {splits}")
 
     repo = os.environ.get("GITHUB_REPOSITORY", "")
     result = {
@@ -375,6 +424,10 @@ def main() -> None:
         "sectors": res["sectors"],
         "stocks": res["stocks"],
         "events": schedule,
+        # 株式分割 {コード: [[日付, 倍率]]}。画面が、分割前の売買の記録を今の株数・単価に直すのに使う
+        "splits": splits,
+        # history.json の版。変わったときだけ画面が読み直す
+        "history_v": history_v,
         # Gemini で確認した日。予備の予約実行で二重に呼ばないための印
         "news_asof": asof if (g and g.used and mode == "news") else prev.get("news_asof"),
         # 前場の途中経過（midday）か、終値（close）か
@@ -402,15 +455,10 @@ def main() -> None:
         except Exception as exc:  # noqa: BLE001
             print(f"[history] 失敗: {exc}")
     (out / "latest.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    codes = sorted([c, n] for c, n in names.items())
     write_stock_intraday(out, rows, intra_raw, asof)
-    try:
-        write_history(out, rows, asof, closes)
-    except Exception as exc:  # noqa: BLE001 — なくても画面は 1 年ぶんで動く
-        print(f"[history] 失敗: {exc}")
     if tr:
         (out / "track.json").write_text(json.dumps(tr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    (out / "codes.json").write_text(json.dumps(codes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    (out / "codes.json").write_text(json.dumps(sorted([c, n] for c, n in names.items()), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
     count = {k: sum(1 for s in res["stocks"] if s["signal"]["label"] == k) for k in ORDER}
     print(f"[done] {asof} の{'前場（途中）' if session == 'midday' else '終値'} / {len(res['stocks'])} 銘柄・{len(res['sectors'])} セクター / "

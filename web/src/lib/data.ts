@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { Splits } from './splits';
 
 /* ------------------------------------------------------------------ 型（pipeline/run.py の出力と対応） */
 
@@ -116,6 +117,10 @@ export interface Latest {
   /** bench＝要因分解・判定の物差し（topix。TOPIX が取れなかった日だけ n225） */
   market: { n225: MarketBlock; topix: MarketBlock | null; intraday?: Partial<Record<Horizon, Intraday>>; bench?: 'topix' | 'n225' };
   events?: MarketEvent[];
+  /** 株式分割（分割前の売買の記録を直すのに使う） */
+  splits?: Splits;
+  /** history.json の版。変わったときだけ読み直す */
+  history_v?: string | null;
   sectors: Sector[];
   stocks: Stock[];
   market_comment: { asof: string; session?: 'midday' | 'close'; text: string; sources: Source[] } | null;
@@ -207,11 +212,6 @@ export function stockByCode(d: Latest): Map<string, Stock> {
   return new Map(d.stocks.map((s) => [s.code, s]));
 }
 
-/** 期間 h の騰落率を、系列の末尾から計算する（チャートの表示範囲用） */
-export function windowStart(len: number, days: number): number {
-  return Math.max(0, len - 1 - days);
-}
-
 /* ------------------------------------------------------------------ 銘柄ごとの分足（詳細を開いたときだけ読む） */
 
 export interface StockIntradayBlock {
@@ -227,20 +227,21 @@ export interface StockIntraday {
   h: Partial<Record<Horizon, StockIntradayBlock>>;
 }
 
-export function useStockIntraday(code: string, asof: string | undefined): StockIntraday | null {
+/** made（計算した時刻）が変わったら読み直す。昼の途中経過を開いたままでも、夕方に終値へ替わる */
+export function useStockIntraday(code: string, asof: string, made: string): StockIntraday | null {
   const [v, setV] = useState<StockIntraday | null>(null);
   useEffect(() => {
     let alive = true;
     setV(null);
-    if (!asof) return;
-    fetch(url(`intraday/${code}.json?asof=${asof}`))
+    fetch(url(`intraday/${code}.json`), { cache: 'no-cache' })
       .then((r) => (r.ok ? (r.json() as Promise<StockIntraday>) : null))
-      .then((j) => alive && setV(j))
+      // 圏外で前の日の控えが返ることがある。日付が違えば使わない（日足で描く）
+      .then((j) => alive && setV(j?.asof === asof ? j : null))
       .catch(() => alive && setV(null));
     return () => {
       alive = false;
     };
-  }, [code, asof]);
+  }, [code, asof, made]);
   return v;
 }
 
@@ -252,18 +253,18 @@ export interface History {
 }
 
 /** undefined は読み込み中、null は取れなかった */
-export function useHistory(asof: string): History | null | undefined {
+export function useHistory(ver: string): History | null | undefined {
   const [v, setV] = useState<History | null | undefined>(undefined);
   useEffect(() => {
     let alive = true;
-    fetch(url(`history.json?asof=${asof}`))
+    fetch(url(`history.json?v=${ver}`))
       .then((r) => (r.ok ? (r.json() as Promise<History>) : null))
       .then((j) => alive && setV(j))
       .catch(() => alive && setV(null));
     return () => {
       alive = false;
     };
-  }, [asof]);
+  }, [ver]);
   return v;
 }
 
@@ -297,19 +298,19 @@ export interface Track {
   }[];
 }
 
-export function useTrack(asof: string | undefined): Track | null | 'error' {
+export function useTrack(made: string | undefined): Track | null | 'error' {
   const [v, setV] = useState<Track | null | 'error'>(null);
   useEffect(() => {
     let alive = true;
-    if (!asof) return;
-    fetch(url(`track.json?asof=${asof}`))
+    if (!made) return;
+    fetch(url('track.json'), { cache: 'no-cache' })
       .then((r) => (r.ok ? (r.json() as Promise<Track>) : Promise.reject()))
       .then((j) => alive && setV(j))
       .catch(() => alive && setV('error'));
     return () => {
       alive = false;
     };
-  }, [asof]);
+  }, [made]);
   return v;
 }
 

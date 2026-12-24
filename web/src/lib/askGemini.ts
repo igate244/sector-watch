@@ -124,14 +124,14 @@ export function askGemini(prompt: string) {
 /** 銘柄について「いま買ってよいか」をプロのトレーダーの目で聞く質問文。アプリの数字を材料として渡す */
 export function promptForStock(
   s: Stock,
-  ctx: { sectorRel20: number | null; marketR20: number | null; held: { qty: number; avg: number } | null },
+  ctx: { sectorRel20: number | null; marketR20: number | null; midday: boolean; held: { qty: number; avg: number } | null },
 ): string {
   const p = (x: number | null | undefined) => (x == null ? '不明' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
   const d20 = s.dec['20'];
   const d5 = s.dec['5'];
   const facts = [
     `銘柄: ${s.name}（東証 ${s.code}）／セクター: ${s.sector}`,
-    `株価: ${s.last.toLocaleString('ja-JP')} 円（${s.asof} 終値）、前日比 ${p(s.dec['1']?.r)}`,
+    `株価: ${s.last.toLocaleString('ja-JP')} 円（${s.asof} ${ctx.midday ? '前場の途中' : '終値'}）、前日比 ${p(s.dec['1']?.r)}`,
     `5 日の騰落率 ${p(d5?.r)}／20 日 ${p(d20?.r)}（同じ 20 日の TOPIX ${p(ctx.marketR20)}）`,
     d20
       ? `20 日の内訳: 市場全体（TOPIX）につられた分 ${p(d20.m)}・業種（セクター）の分 ${p(d20.s)}・この銘柄だけの分 ${p(d20.i)}`

@@ -59,7 +59,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
               <Chg v={s.dec['1']?.r} />
             </div>
             <div className="note" style={{ margin: 0 }}>
-              前日比 · {s.asof.slice(5).replace('-', '/')} 終値
+              前日比 · {s.asof.slice(5).replace('-', '/')} {d.session === 'midday' ? '前場・途中' : '終値'}
             </div>
             {s.earnings?.next && (
               <div className="note" style={{ margin: 0 }}>
@@ -132,6 +132,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
               promptForStock(s, {
                 sectorRel20: sec?.dec['20'] && n20 != null ? sec.dec['20'].r - n20 : null,
                 marketR20: n20,
+                midday: d.session === 'midday',
                 held: pos && pos.qty > 0 ? { qty: pos.qty, avg: pos.avg } : null,
               }),
             );
@@ -194,10 +195,10 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
             <Sources list={n.sources} />
             {n.searched === false || !n.sources.length ? (
               <p className="warn-text small">
-                出典がありません。検索せずに AI の知識だけで答えた可能性があるので、鵜呑みにしないこと。
+                出典がありません。検索せずに AI の知識だけで答えた可能性があるので、鵜呑みにしないこと。{checked(n.asof)}
               </p>
             ) : (
-              <p className="muted small">AI による要約。判断の前に出典を確認すること。</p>
+              <p className="muted small">AI による要約。判断の前に出典を確認すること。{checked(n.asof)}</p>
             )}
           </>
         ) : (
@@ -247,6 +248,11 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
       </p>
     </>
   );
+}
+
+/** いつのニュース確認か。毎晩ぜんぶは聞けないので、数日前のことがある */
+function checked(asof?: string) {
+  return asof ? `（${Number(asof.slice(5, 7))}/${Number(asof.slice(8, 10))} に確認）` : '';
 }
 
 function shortLabel(name: string) {

@@ -14,22 +14,28 @@ export interface Position {
   trades: Trade[];
 }
 
+/** 銘柄ごとに分けて、約定日の順（同じ日は買いが先）に並べる。保有・成績・資産推移で共通 */
+export function groupByStock<T extends Trade>(trades: T[]): T[][] {
+  const by = new Map<string, T[]>();
+  for (const t of trades) {
+    const k = t.code || `name:${t.name}`;
+    const list = by.get(k);
+    if (list) list.push(t);
+    else by.set(k, [t]);
+  }
+  const side = (t: Trade) => (t.side === 'buy' ? 0 : 1);
+  for (const list of by.values()) list.sort((a, b) => a.date.localeCompare(b.date) || side(a) - side(b) || a.createdAt - b.createdAt);
+  return [...by.values()];
+}
+
 /**
  * 取引の記録から、銘柄ごとの保有を計算する。
  * 平均取得単価は移動平均法（買うたびに平均し直し、売っても単価は変えない）。
  * 記録が売りから始まる（取り込んだ期間より前に買っていた）場合は、その売りを無視する。
  */
 export function positions(trades: Trade[]): Position[] {
-  const byCode = new Map<string, Trade[]>();
-  for (const t of trades) {
-    const k = t.code || `name:${t.name}`;
-    const list = byCode.get(k) ?? [];
-    list.push(t);
-    byCode.set(k, list);
-  }
   const out: Position[] = [];
-  for (const [, list] of byCode) {
-    list.sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
+  for (const list of groupByStock(trades)) {
     let qty = 0;
     let avg = 0;
     let realized = 0;
