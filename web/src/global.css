@@ -737,13 +737,6 @@ button.card:active { background: var(--surface2); }
 .cash-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; }
 
 /* 資産推移: 売買の目印と、見る範囲の移動 */
-.tm circle { stroke-width: 1.5; }
-.tm text { font-size: 9px; font-weight: 800; pointer-events: none; }
-.tm-buy circle { fill: var(--s-sector); stroke: var(--surface); }
-.tm-buy text { fill: #fff; }
-.tm-sell circle { fill: var(--surface); stroke: var(--s-sector); }
-.tm-sell text { fill: var(--s-sector); }
-.tm[data-on] circle { stroke: var(--ink); stroke-width: 2; }
 .scrub { margin-top: 6px; background: var(--surface2); border-radius: 8px; }
 .scrub svg { display: block; cursor: grab; }
 .scrub-line { fill: none; stroke: var(--muted); stroke-width: 1.2; }
@@ -753,11 +746,11 @@ button.card:active { background: var(--surface2); }
 .tm-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
 .tm-row + .tm-row { border-top: 1px solid var(--line); }
 .tm-name { flex: 1; min-width: 0; }
-.tm-tag { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--s-sector); display: grid; place-items: center; font-size: 0.66rem; font-weight: 800; }
-.tm-tag-buy { background: var(--s-sector); color: #fff; }
-.tm-tag-sell { color: var(--s-sector); }
 .tm-toggle { display: block; width: 100%; text-align: center; min-height: 40px; }
-.tm-key { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 2px 0; font-size: 0.7rem; color: var(--muted); }
-.tm-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--s-sector); }
-.tm-dot-buy { background: var(--s-sector); }
-.tm-dot-sell { margin-left: 8px; }
+:root { --t-buy: #b87400; --t-sell: #7c4ddb; }
+@media (prefers-color-scheme: dark) { :root { --t-buy: #f0b429; --t-sell: #a78bfa; } }
+.tm-buy { fill: var(--t-buy); color: var(--t-buy); }
+.tm-sell { fill: var(--t-sell); color: var(--t-sell); }
+.tm path, .tm-tag path { stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.tm-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 0.74rem; font-weight: 700; }
+.tm-key { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font-size: 0.7rem; color: var(--muted); }

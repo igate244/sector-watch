@@ -20,7 +20,7 @@ function man(v: number, step: number): string {
 
 /**
  * 円の 1 本線チャート。触れた日の値は上の欄と縦線の上に出す。指を離しても選んだ日は残る。
- * 売買した日には目印（買＝塗り、売＝白抜き）。近くを押すとその日に吸い付く
+ * 売買した日には三角の目印（買い＝線の下で上向き、売り＝線の上で下向き）。近くを押すとその日に吸い付く
  */
 function YenChart({
   dates,
@@ -67,7 +67,7 @@ function YenChart({
   const pillX = Math.max(PAD.left, Math.min(PAD.left + iw - pillW, x(at) - pillW / 2));
 
   const days = [...new Set(marks.map((m) => m.i))];
-  // 1 日の幅が狭い（6ヶ月・1年）ときは、重なって読めないので文字なしの小さな点にする
+  // 1 日の幅が狭い（6ヶ月・1年）ときは、重なって読めないので三角を小さくする
   const small = iw / Math.max(1, n - 1) < 3.5;
   const pick = (e: React.PointerEvent<SVGSVGElement>, snap: boolean) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -127,13 +127,13 @@ function YenChart({
           const buy = here.some((m) => m.side === 'buy');
           const sell = here.some((m) => m.side === 'sell');
           // 買いは線の下、売りは線の上。端からはみ出さないように止める
-          const gap = small ? 8 : 15;
-          const yb = Math.min(PAD.top + ih - 7, y(values[i]) + gap);
-          const ys = Math.max(PAD.top + 7, y(values[i]) - gap);
+          const half = sel === i ? 6 : small ? 3 : 4.5;
+          const yb = Math.min(PAD.top + ih - half * 1.6, y(values[i]) + 7);
+          const ys = Math.max(PAD.top + half * 1.6, y(values[i]) - 7);
           return (
-            <g key={i} className="tm" data-on={sel === i || undefined}>
-              {buy && <TradeBadge x={x(i)} y={yb} side="buy" small={small} />}
-              {sell && <TradeBadge x={x(i)} y={ys} side="sell" small={small} />}
+            <g key={i} className="tm">
+              {buy && <path className="tm-buy" d={triPath(x(i), yb, 'buy', half)} />}
+              {sell && <path className="tm-sell" d={triPath(x(i), ys, 'sell', half)} />}
             </g>
           );
         })}
@@ -142,16 +142,21 @@ function YenChart({
   );
 }
 
-function TradeBadge({ x, y, side, small }: { x: number; y: number; side: 'buy' | 'sell'; small: boolean }) {
+/** 角の丸い小さな三角。買いは上向き（線の下）、売りは下向き（線の上）。(x, y) は線に近い側の先端 */
+function triPath(x: number, y: number, side: 'buy' | 'sell', half: number): string {
+  const h = half * 1.6 * (side === 'buy' ? 1 : -1);
+  return `M${x},${y}L${x + half},${y + h}L${x - half},${y + h}Z`;
+}
+
+/** 一覧・凡例用の三角と「買い／売り」 */
+function SideTag({ side }: { side: 'buy' | 'sell' }) {
   return (
-    <g className={`tm-${side}`}>
-      <circle cx={x} cy={y} r={small ? 3 : 7} />
-      {!small && (
-        <text x={x} y={y + 3.2} textAnchor="middle">
-          {side === 'buy' ? '買' : '売'}
-        </text>
-      )}
-    </g>
+    <span className={`tm-tag tm-${side}`}>
+      <svg width={12} height={12} aria-hidden>
+        <path d={triPath(6, side === 'buy' ? 2.5 : 9.5, side, 4.2)} />
+      </svg>
+      {side === 'buy' ? '買い' : '売り'}
+    </span>
   );
 }
 
@@ -220,7 +225,7 @@ function Scrubber({ values, days, back, onBack, label }: { values: number[]; day
 function MarkRow({ m, nav }: { m: TradeMark; nav: Nav }) {
   return (
     <button type="button" className="tm-row" onClick={() => m.code && nav.open({ kind: 'stock', code: m.code })}>
-      <span className={`tm-tag tm-tag-${m.side}`}>{m.side === 'buy' ? '買' : '売'}</span>
+      <SideTag side={m.side} />
       <span className="tm-name">
         {m.name}
         <span className="muted num">
@@ -376,8 +381,9 @@ export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
       )}
       {marks.length > 0 && (
         <p className="tm-key">
-          <i className="tm-dot tm-dot-buy" aria-hidden />買い（線の下）
-          <i className="tm-dot tm-dot-sell" aria-hidden />売り（線の上）・押すと中身が出ます
+          <SideTag side="buy" />
+          <SideTag side="sell" />
+          <span>押すと中身が出ます</span>
         </p>
       )}
       {marks.length > 0 ? (
