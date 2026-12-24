@@ -718,3 +718,32 @@ button.card:active { background: var(--surface2); }
 .tm-key { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font-size: 0.7rem; color: var(--muted); }
 .scrub svg:focus { outline: none; }
 .scrub svg:focus-visible .scrub-win { stroke-width: 2.5; }
+
+/* 今日やること */
+.todo { display: flex; flex-direction: column; }
+.todo-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 0.84rem; line-height: 1.4; text-align: left; }
+.todo-row:first-child { border-top: 0; }
+button.todo-row { cursor: pointer; }
+.todo-row[data-on='false'] { color: var(--muted); }
+.todo-k { flex: none; width: 3em; font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+.todo-t { flex: 1; min-width: 0; }
+.todo-go { flex: none; color: var(--accent); font-size: 1.1rem; }
+.todo-save { display: flex; align-items: center; gap: 10px; margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: color-mix(in oklab, var(--warn) 10%, var(--surface)); font-size: 0.78rem; line-height: 1.4; }
+.todo-save span { flex: 1; min-width: 0; }
+.todo-save .btn { flex: none; margin: 0; }
+
+/* 決算またぎの注意 */
+.earn-line { display: block; margin-top: 2px; font-size: 0.72rem; font-weight: 700; color: var(--warn); }
+.earn-note { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in oklab, var(--warn) 10%, var(--surface)); font-size: 0.78rem; line-height: 1.5; }
+.earn-note strong { color: var(--warn); }
+
+/* 見直しライン */
+.stop-pick { margin: 10px 0; }
+.stop-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; font-size: 0.76rem; font-weight: 600; }
+.stop-head .muted { font-weight: 400; }
+
+/* 本物の記録で、まだ回数が少ない行 */
+.tr-row[data-few='true'] > span:not(.tr-nm) { opacity: 0.5; }
+.todo-more { display: flex; flex-direction: column; padding: 0 0 6px 3.7em; }
+.todo-more button { display: flex; justify-content: space-between; gap: 8px; min-height: 40px; align-items: center; border: 0; background: none; color: var(--ink); font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+.todo-more .muted { flex: none; font-size: 0.72rem; }

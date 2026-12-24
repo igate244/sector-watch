@@ -1,4 +1,4 @@
-import { exportAll } from './db';
+import type { Backup } from './db';
 
 /**
  * Google ドライブへのバックアップ（reading-log と同じ考え方）。
@@ -16,6 +16,7 @@ const FOLDER = 'セクター観測';
 const KEEP = 10;
 const TOKEN_KEY = 'sw.driveToken';
 const LAST_KEY = 'sw.driveLast';
+const GRANTED_KEY = 'sw.driveGranted';
 
 export const driveAvailable = Boolean(CLIENT_ID);
 
@@ -88,15 +89,17 @@ export async function getToken(interactive: boolean): Promise<string | null> {
       callback: (r) => {
         if (r.error) return reject(new Error(r.error));
         if (!window.google!.accounts.oauth2.hasGrantedAllScopes(r, SCOPE)) {
+          localStorage.removeItem(GRANTED_KEY);
           return reject(new Error('ドライブへのアクセスが許可されていません。同意画面でドライブのチェックを入れてください'));
         }
         localStorage.setItem(TOKEN_KEY, JSON.stringify({ token: r.access_token, exp: Date.now() + r.expires_in * 1000 }));
+        localStorage.setItem(GRANTED_KEY, '1');
         resolve(r.access_token);
       },
       error_callback: (e) => reject(new Error(e.type === 'popup_closed' ? 'ログインを中断しました' : e.type)),
     });
-    // 不完全な許可を使い回させないよう、同意画面は毎回出す
-    client.requestAccessToken({ prompt: 'consent' });
+    // 初回だけ同意画面を出す。2 回目からは確認なしでつなぎ直す（許可がそろっているかは上で毎回確かめる）
+    client.requestAccessToken({ prompt: localStorage.getItem(GRANTED_KEY) ? '' : 'consent' });
   });
 }
 
@@ -142,9 +145,8 @@ export async function listBackups(token: string): Promise<DriveFile[]> {
   return ((await res.json()) as { files: DriveFile[] }).files;
 }
 
-export async function backupNow(token: string): Promise<void> {
+export async function upload(token: string, data: Backup): Promise<void> {
   const folder = await folderId(token);
-  const data = await exportAll();
   const stamp = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace(/[-:T]/g, '');
   const boundary = 'sw' + Math.random().toString(36).slice(2);
   const body =
@@ -170,17 +172,4 @@ export async function download(token: string, id: string): Promise<unknown> {
 
 export function lastBackupAt(): string | null {
   return localStorage.getItem(LAST_KEY);
-}
-
-/** 起動時に呼ぶ。接続済みで、前回から 12 時間以上あいていれば裏でバックアップする */
-export async function autoBackup(): Promise<void> {
-  const last = lastBackupAt();
-  if (last && Date.now() - new Date(last).getTime() < 12 * 3600_000) return;
-  const token = await getToken(false);
-  if (!token) return;
-  try {
-    await backupNow(token);
-  } catch (e) {
-    console.warn('[drive] 自動バックアップに失敗', e);
-  }
 }

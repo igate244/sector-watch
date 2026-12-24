@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Nav } from '../App';
-import { useTrack, type DataState, type TrackStat } from '../lib/data';
+import { useTrack, type DataState, type LiveTrack, type TrackStat } from '../lib/data';
 import { pct } from '../lib/format';
 import { Freshness, Loading } from '../components/parts';
 import { Card, Empty, Segmented, SettingsButton, SignalBadge, TopBar } from '../components/ui';
@@ -19,6 +19,7 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
   const t = useTrack(d?.generated_at);
   const [h, setH] = useState<'5' | '10' | '20'>('10');
   const [all, setAll] = useState(false);
+  const [src, setSrc] = useState<'sim' | 'live'>('sim');
 
   return (
     <>
@@ -32,6 +33,19 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
       )}
       {t && t !== 'error' && (
         <>
+          {t.live && (
+            <div className="chart-win">
+              <Segmented
+                label="どちらの成績か"
+                value={src}
+                onChange={setSrc}
+                options={[
+                  ['sim', '過去で試した'],
+                  ['live', '本物の記録'],
+                ]}
+              />
+            </div>
+          )}
           <div className="chart-win">
             <Segmented
               label="何日後で見るか"
@@ -45,6 +59,9 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
             />
           </div>
 
+          {src === 'live' && t.live && <LiveCard l={t.live} h={h} />}
+          {src === 'sim' && (
+          <>
           <Card title="判定ごとの成績">
             <p className="note">
               {t.from && `${Number(t.from.slice(5, 7))}/${Number(t.from.slice(8, 10))}`} からの {t.days} 営業日に今の判定をやり直し、判定が
@@ -103,13 +120,69 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
           <p className="note pad">
             ※ ニュース（Gemini）で要注意に変わった分は、過去にさかのぼれないので入っていない。過去の成績は、これからも同じになるとは限らない。
           </p>
+          </>
+          )}
         </>
       )}
     </>
   );
 }
 
-function StatRow({ name, s, base, isBase }: { name: string; s: TrackStat | null; base: TrackStat | null; isBase?: boolean }) {
+const LIVE_APP: [string, string][] = [
+  ['buy', '買い候補'],
+  ['strict', '└ 厳選'],
+  ['rise', '初動候補'],
+  ['caution', '要注意'],
+  ['watch', '様子見'],
+];
+const LIVE_AI: [string, string][] = [
+  ['top3', 'お勧め上位3'],
+  ['view_buy', '見立て: 買い'],
+  ['view_wait', '見立て: 様子見'],
+  ['view_skip', '見立て: 見送り'],
+];
+/** この回数より少ないうちは、偶然の差と区別がつかない */
+const FEW = 30;
+
+/** 本物の記録: 毎晩、実際に画面に出した判定と Gemini の見立てのその後 */
+function LiveCard({ l, h }: { l: LiveTrack; h: '5' | '10' | '20' }) {
+  const md = (s: string) => `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
+  const base = l.base[h];
+  const table = (rows: [string, string][]) => (
+    <div className="tr-table">
+      <div className="tr-row tr-head">
+        <span />
+        <span>回数</span>
+        <span>勝率</span>
+        <span>平均</span>
+        <span>真ん中</span>
+      </div>
+      {rows.map(([k, name]) => (
+        <StatRow key={k} name={name} s={l.signals[k]?.[h] ?? null} base={base} few />
+      ))}
+      <StatRow name="全銘柄" s={base} base={null} isBase />
+    </div>
+  );
+  return (
+    <>
+      <Card title="アプリの判定（本物）">
+        <p className="note">
+          {md(l.from)}〜{md(l.to)} の {l.days} 日間、夜に<strong>実際に出した判定</strong>が、{h} 日後に TOPIX より上がったか。
+        </p>
+        {base ? table(LIVE_APP) : <Empty>{h} 日後の結果が出るのはこれからです</Empty>}
+      </Card>
+      <Card title="Gemini の見立て（本物）">
+        {base ? table(LIVE_AI) : <Empty>{h} 日後の結果が出るのはこれからです</Empty>}
+        <p className="note" style={{ marginTop: 8 }}>
+          「見立て: 買い」の勝率が「様子見」より高ければ、Gemini の見る目が役に立っている。薄い字は {FEW} 回未満で、まだ偶然と区別がつかない。
+          続けて出た日は最初の 1 回だけ数える。
+        </p>
+      </Card>
+    </>
+  );
+}
+
+function StatRow({ name, s, base, isBase, few }: { name: string; s: TrackStat | null; base: TrackStat | null; isBase?: boolean; few?: boolean }) {
   if (!s)
     return (
       <div className="tr-row">
@@ -122,7 +195,7 @@ function StatRow({ name, s, base, isBase }: { name: string; s: TrackStat | null;
     );
   const better = base ? s.win - base.win : 0;
   return (
-    <div className="tr-row" data-base={isBase}>
+    <div className="tr-row" data-base={isBase} data-few={few && s.n < FEW}>
       <span className="tr-nm">{name}</span>
       <span className="num">{s.n}</span>
       <span className="num">

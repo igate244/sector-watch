@@ -276,6 +276,15 @@ export interface TrackStat {
   median: number;
   win: number;
 }
+export interface LiveTrack {
+  from: string;
+  to: string;
+  days: number;
+  base: Record<string, TrackStat | null>;
+  signals: Record<string, Record<string, TrackStat | null>>;
+  /** 新しく出した回数（結果待ちを含む） */
+  issued: Record<string, number>;
+}
 export interface Track {
   asof: string;
   from: string | null;
@@ -285,6 +294,8 @@ export interface Track {
   /** strict は買い候補のうちの厳選（v0.26〜） */
   signals: Record<'buy' | 'rise' | 'caution' | 'watch', Record<string, TrackStat | null>> & { strict?: Record<string, TrackStat | null> };
   pending?: number;
+  /** 本物の記録（毎晩、実際に出した判定）の成績 */
+  live?: LiveTrack | null;
   recent: {
     date: string;
     code: string;

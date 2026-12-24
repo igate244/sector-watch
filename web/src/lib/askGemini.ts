@@ -193,6 +193,8 @@ export interface HeldInfo {
   qty: number;
   avg: number;
   firstBuy: string;
+  /** 自分で決めた見直しライン（−0.1 など）。null は決めていない */
+  stop?: number | null;
 }
 
 const pctS = (x: number | null | undefined) => (x == null ? '不明' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`);
@@ -202,7 +204,7 @@ function heldFacts(h: HeldInfo): string {
   const d20 = s.dec['20'];
   return [
     `${s.name}（東証 ${s.code}・${s.sector}）`,
-    `私の保有 ${h.qty.toLocaleString('ja-JP')} 株・平均取得 ${Math.round(h.avg).toLocaleString('ja-JP')} 円（${h.firstBuy} から）→ 現在 ${s.last.toLocaleString('ja-JP')} 円（${s.asof}）、損益 ${pctS(s.last / h.avg - 1)}`,
+    `私の保有 ${h.qty.toLocaleString('ja-JP')} 株・平均取得 ${Math.round(h.avg).toLocaleString('ja-JP')} 円（${h.firstBuy} から）→ 現在 ${s.last.toLocaleString('ja-JP')} 円（${s.asof}）、損益 ${pctS(s.last / h.avg - 1)}${h.stop ? `（自分で決めた見直しラインは ${pctS(h.stop)}）` : ''}`,
     `前日比 ${pctS(s.dec['1']?.r)}／20 日 ${pctS(d20?.r)}（内訳: TOPIX の分 ${pctS(d20?.m)}・業種の分 ${pctS(d20?.s)}・この銘柄だけの分 ${pctS(d20?.i)}）／60 日高値から ${pctS(s.dd60)}`,
     `アプリの判定: ${SIGNAL_JA[s.signal.label] ?? s.signal.label}${s.signal.reason ? `（${s.signal.reason}）` : ''}`,
     s.earnings?.next ? `次の決算: ${s.earnings.next}${s.earnings.next_est ? '（目安）' : ''}` : '',

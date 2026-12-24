@@ -7,6 +7,8 @@ import StockChart from '../components/StockChart';
 import { askGemini, promptForEarnings, promptForStock } from '../lib/askGemini';
 import { Card, Chg, DecompBars, Empty, Pct, SignalBadge, sinceText, TopBar } from '../components/ui';
 import { Sources } from './TodayScreen';
+import { earningsAhead } from '../lib/earnings';
+import { EarningsNote } from '../components/EarningsNote';
 import { decOf, PERIOD_LABEL, usePeriod } from '../lib/period';
 
 export default function StockDetail({ state, code, nav }: { state: DataState; code: string; nav: Nav }) {
@@ -27,6 +29,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
   }
 
   const n = s.news;
+  const ahead = earningsAhead(s, Boolean(pos && pos.qty > 0));
   const value = pos && pos.qty > 0 ? s.last * pos.qty : 0;
   const pnl = pos && pos.qty > 0 ? value - pos.cost : 0;
 
@@ -120,6 +123,7 @@ export default function StockDetail({ state, code, nav }: { state: DataState; co
             <div className="h">珍しさ −2 以下＝かなり珍しい</div>
           </div>
         </div>
+        {ahead && <EarningsNote e={ahead} />}
         {s.signal.reason && <p className="reason">{s.signal.reason}</p>}
         {s.memo && <p className="muted small">メモ: {s.memo}</p>}
         <button
