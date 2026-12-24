@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { HoldChip } from '../components/HoldChip';
 import { holdCheck } from '../lib/holdCheck';
 import { askGemini, promptForHold, promptForHoldings } from '../lib/askGemini';
+import { AssetTrendCard } from '../components/AssetTrendCard';
 import { TradeStatsCard } from '../components/TradeStatsCard';
 import type { Nav } from '../App';
 import { loadCodes, stockByCode, type DataState, type Latest, type Stock } from '../lib/data';
@@ -215,6 +216,8 @@ function HoldView({ state, nav }: { state: DataState; nav: Nav }) {
           {unpriced > 0 && <>。銘柄リストにない {unpriced} 銘柄は株価がないので評価額に入っていません</>}
         </p>
       </Card>
+
+      {d && <AssetTrendCard d={d} />}
 
       {priced.length > 0 && <Allocation rows={priced} />}
 
