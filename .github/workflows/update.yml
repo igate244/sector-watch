@@ -57,6 +57,7 @@ jobs:
         id: calc
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}       # 未設定なら Google ニュースの見出しだけ
+          PYTHONUNBUFFERED: "1"   # ログの時刻で、どの工程に何秒かかったかを見られるように
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
           PICKS_MODEL: ${{ github.event_name == 'workflow_dispatch' && inputs.picks_model || '' }}
           PICKS_THINKING: ${{ github.event_name == 'workflow_dispatch' && inputs.picks_thinking || '' }}

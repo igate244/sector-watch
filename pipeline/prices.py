@@ -73,15 +73,18 @@ def fix_splits(s: pd.Series) -> pd.Series:
 
 
 def download_closes(tickers: list[str], period: str = "2y",
-                    volumes: dict[str, pd.Series] | None = None) -> dict[str, pd.Series]:
+                    volumes: dict[str, pd.Series] | None = None,
+                    start: str | None = None, adjust: bool = True) -> dict[str, pd.Series]:
     """終値（分割・配当調整済み）をまとめて取る。取れなかった銘柄は 1 回だけ取り直す。
-    volumes に dict を渡すと、出来高もそこに入れる（初動の判定に使う）。"""
+    volumes に dict を渡すと、出来高もそこに入れる（初動の判定に使う）。
+    start を渡すと period の代わりにその日から。adjust=False なら配当の調整をしない（分割だけ反映した実際の値段）。"""
+    span = {"start": start} if start else {"period": period}
     result: dict[str, pd.Series] = {}
 
     def run(batch: list[str]) -> None:
         for attempt in range(3):
             try:
-                raw = yf.download(batch, period=period, interval="1d", auto_adjust=True,
+                raw = yf.download(batch, **span, interval="1d", auto_adjust=adjust,
                                   group_by="column", threads=True, progress=False)
                 break
             except Exception as exc:  # noqa: BLE001 — レート制限などは待って再試行

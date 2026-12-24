@@ -127,6 +127,72 @@ def write_stock_intraday(out: Path, rows: list[dict], intra: dict, asof: str) ->
     print(f"[intraday] 銘柄ごとの分足 {n} 件を書きました")
 
 
+# 長い履歴の始まり。保有タブの「売買だけの資産推移」で 1 年より前を描くため
+HISTORY_START = "2024-01-04"
+
+
+HISTORY_DAYS = 7   # 作ってからこの日数は、公開中のものをそのまま使い回す
+
+
+def load_history(out: Path) -> dict | None:
+    """公開中の history.json（PREV_URL の隣）。なければ None"""
+    url = os.environ.get("PREV_URL", "").strip()
+    try:
+        if url:
+            resp = requests.get(url.split("?")[0].replace("latest.json", "history.json"), timeout=60)
+            return resp.json() if resp.ok else None
+        f = out / "history.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    except Exception as exc:  # noqa: BLE001
+        print(f"[history] 公開中のものを読めませんでした: {exc}")
+        return None
+
+
+def history_stale(h: dict | None, codes: list[str], asof: str, closes: dict[str, pd.Series]) -> str | None:
+    """作り直しが要るなら理由を返す。使い回せるなら None"""
+    if not h or not h.get("dates"):
+        return "まだない"
+    if (pd.Timestamp(asof) - pd.Timestamp(h["asof"])).days >= HISTORY_DAYS:
+        return f"{HISTORY_DAYS} 日たった"
+    if set(codes) - set(h.get("codes", [])):
+        return "銘柄が増えた"
+    last = pd.Timestamp(h["dates"][-1])
+    for t, s in closes.items():
+        old = (h["close"].get(t.removesuffix(".T")) or [None])[-1]
+        if old and last in s.index and not 0.85 < float(s.loc[last]) / old < 1.18:
+            return f"{t} が分割された"
+    return None
+
+
+def write_history(out: Path, rows: list[dict], asof: str, closes: dict[str, pd.Series]) -> None:
+    """銘柄ごとの長い日足を data/history.json に書く（保有タブだけが読む）。配当は調整しない実際の値段。
+    いまの銘柄リストに加えて、リストから外した銘柄（config/history_extra.csv）も入れる。
+    取り直すのは週 1 回と、銘柄が増えた・分割があったときだけ。それ以外は公開中のものを使い回し、
+    新しい日のぶんは画面が latest.json で補う。"""
+    codes = [r["code"] for r in rows]
+    extra_csv = prices.ROOT / "config" / "history_extra.csv"
+    if extra_csv.exists():
+        for line in extra_csv.read_text(encoding="utf-8").splitlines()[1:]:
+            c = line.split(",")[0].strip()
+            if c and c not in codes:
+                codes.append(c)
+    h = load_history(out)
+    why = history_stale(h, codes, asof, closes)
+    if why:
+        got = prices.download_closes([c + ".T" for c in codes], start=HISTORY_START, adjust=False)
+        if got:
+            df = pd.DataFrame(got).sort_index()
+            df = df[df.index < pd.Timestamp(asof)]   # 当日は途中の値かもしれないので入れない
+            df = df[df.notna().sum(axis=1) >= len(df.columns) * 0.3]   # 休日に紛れ込んだ行を除く
+            h = {"asof": asof, "codes": codes, "dates": [f"{x:%Y-%m-%d}" for x in df.index],
+                 "close": {str(t).removesuffix(".T"): [None if pd.isna(v) else round(float(v), 1) for v in df[t]]
+                           for t in df.columns}}
+    if not h:
+        raise RuntimeError("長い履歴が取れませんでした")
+    (out / "history.json").write_text(json.dumps(h, separators=(",", ":")), encoding="utf-8")
+    print(f"[history] {len(h['close'])} 銘柄・{len(h['dates'])} 日ぶん（{'取り直し: ' + why if why else '使い回し'}）")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="site/data")
@@ -338,6 +404,10 @@ def main() -> None:
     (out / "latest.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     codes = sorted([c, n] for c, n in names.items())
     write_stock_intraday(out, rows, intra_raw, asof)
+    try:
+        write_history(out, rows, asof, closes)
+    except Exception as exc:  # noqa: BLE001 — なくても画面は 1 年ぶんで動く
+        print(f"[history] 失敗: {exc}")
     if tr:
         (out / "track.json").write_text(json.dumps(tr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / "codes.json").write_text(json.dumps(codes, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

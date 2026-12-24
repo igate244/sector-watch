@@ -2,12 +2,17 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState } from 'react';
 import type { Nav } from '../App';
 import { assetTrend, cashNow, loadCash, saveCash, type CashNote, type TradeMark } from '../lib/assetTrend';
-import type { Latest } from '../lib/data';
+import { useHistory, type Latest } from '../lib/data';
 import { db } from '../lib/db';
 import { dateJa, dir, signedYen, yen } from '../lib/format';
 import { chartDays, PERIOD_LABEL, usePeriod } from '../lib/period';
 import { mdLabel, niceStep, useWidth } from './LineChart';
 import { Card, Pct } from './ui';
+
+/** 今年でない日が入る範囲は 24/2/26、今年だけなら 2/26 */
+function dayLabel(x: string, years: boolean): string {
+  return years ? `${x.slice(2, 4)}/${mdLabel(x)}` : mdLabel(x);
+}
 
 const PAD = { top: 24, right: 12, bottom: 22, left: 48 };
 
@@ -28,6 +33,7 @@ function YenChart({
   marks,
   label,
   signedValues,
+  thisYear,
   sel,
   onSel,
 }: {
@@ -36,6 +42,8 @@ function YenChart({
   marks: TradeMark[];
   label: string;
   signedValues: boolean;
+  /** この年の外の日付には年を付ける */
+  thisYear: string;
   sel: number | null;
   onSel: (i: number) => void;
 }) {
@@ -62,7 +70,8 @@ function YenChart({
   const y = (v: number) => PAD.top + (1 - (v - lo) / (hi - lo)) * ih;
   const show = (v: number) => (signedValues ? `${signedYen(v)}円` : `¥${yen(Math.round(v))}`);
 
-  const pill = `${mdLabel(dates[at])} ${show(values[at])}`;
+  const years = dates[0].slice(0, 4) !== thisYear || dates[n - 1].slice(0, 4) !== thisYear;
+  const pill = `${dayLabel(dates[at], years)} ${show(values[at])}`;
   const pillW = pill.length * 7 + 14;
   const pillX = Math.max(PAD.left, Math.min(PAD.left + iw - pillW, x(at) - pillW / 2));
 
@@ -83,7 +92,7 @@ function YenChart({
   return (
     <div className="chart" ref={ref}>
       <div className="chart-readout" aria-live="polite">
-        <span className="chart-date">{dateJa(dates[at])}</span>
+        <span className="chart-date">{years ? `${dates[at].slice(0, 4)}/` : ''}{dateJa(dates[at])}</span>
         <span className="chart-val">
           <i className="key key-main" aria-hidden />
           <span className="muted">{label}</span> <strong>{show(values[at])}</strong>
@@ -108,7 +117,7 @@ function YenChart({
         ))}
         {xl.map((i, k) => (
           <text key={k} x={x(i)} y={height - 6} className="tick" textAnchor={k === 0 ? 'start' : k === 2 ? 'end' : 'middle'}>
-            {mdLabel(dates[i])}
+            {dayLabel(dates[i], years)}
           </text>
         ))}
         <path d={values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')} className="line line-main" />
@@ -230,7 +239,7 @@ function MarkRow({ m, nav }: { m: TradeMark; nav: Nav }) {
         {m.name}
         <span className="muted num">
           {' '}
-          {mdLabel(m.date)}・{yen(m.qty)}株 ¥{yen(m.price, m.price % 1 ? 1 : 0)}
+          {dayLabel(m.date, m.date.slice(0, 4) !== String(new Date().getFullYear()))}・{yen(m.qty)}株 ¥{yen(m.price, m.price % 1 ? 1 : 0)}
         </span>
       </span>
       {m.pl != null && (
@@ -251,17 +260,19 @@ export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
   const [err, setErr] = useState('');
   /** 最新から何営業日さかのぼって見ているか */
   const [backRaw, setBack] = useState(0);
-  /** 選んだ日（全期間での番号） */
-  const [sel, setSel] = useState<number | null>(null);
+  /** 選んだ日（YYYY-MM-DD） */
+  const [sel, setSel] = useState<string | null>(null);
   const [list, setList] = useState(false);
-  const t = useMemo(() => (trades ? assetTrend(trades, d) : null), [trades, d]);
+  const [full, setFull] = useState(false);
+  const hist = useHistory(d.asof);
+  const t = useMemo(() => (trades ? assetTrend(trades, d, hist ?? null) : null), [trades, d, hist]);
   if (!trades || !t || t.dates.length < 2) return null;
 
   const now = cash ? cashNow(cash, trades) : null;
   const pnlEnd = t.pnl[t.pnl.length - 1];
   const totalEnd = now == null ? null : now + t.value;
   const n = t.dates.length;
-  const span = Math.min(n - 1, chartDays(per));
+  const span = full ? n - 1 : Math.min(n - 1, chartDays(per));
   // 残りがわずか（1年など）なら動かす意味がないので、いつも最新
   const canSlide = n - 1 - span > span * 0.1;
   const back = canSlide ? Math.min(backRaw, n - 1 - span) : 0;
@@ -272,12 +283,15 @@ export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
   const values = all.slice(start, right + 1);
   const marks = t.marks.filter((m) => m.i >= start && m.i <= right);
   // 1 日のチャートは線にならないので 5 日ぶん描くが、増減は選んだ期間で出す
-  const from = Math.max(0, right - Number(per));
+  const from = full ? 0 : Math.max(0, right - Number(per));
   const diff = t.pnl[right] - t.pnl[from];
   const baseTotal = totalEnd == null ? null : all[from];
-  const rangeText = `${mdLabel(dates[0])}〜${mdLabel(dates[dates.length - 1])}`;
-  const selIn = sel != null && sel >= start && sel <= right ? sel - start : null;
-  const picked = selIn == null ? [] : marks.filter((m) => m.i === sel);
+  const thisYear = d.asof.slice(0, 4);
+  const years = dates[0].slice(0, 4) !== thisYear;
+  const rangeText = `${dayLabel(dates[0], years)}〜${dayLabel(dates[dates.length - 1], years)}`;
+  const selAt = sel ? t.dates.indexOf(sel) : -1;
+  const selIn = selAt >= start && selAt <= right ? selAt - start : null;
+  const picked = selIn == null ? [] : marks.filter((m) => m.i === selAt);
 
   const save = () => {
     const v = Number((edit ?? '').normalize('NFKC').replace(/[,\s¥円]/g, ''));
@@ -341,7 +355,7 @@ export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
           )}
         </div>
         <div className="at-diff">
-          <div className="k">{back ? `${mdLabel(t.dates[from])}〜${mdLabel(t.dates[right])}` : PERIOD_LABEL[per]}の増減</div>
+          <div className="k">{full ? '全期間' : back ? rangeText : PERIOD_LABEL[per]}の増減</div>
           <div className="v num">
             <span className="pct" data-dir={dir(diff)}>
               {signedYen(diff)}
@@ -356,22 +370,26 @@ export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
         marks={marks.map((m) => ({ ...m, i: m.i - start }))}
         label={totalEnd == null ? '累計の損益' : '個別株＋預り金'}
         signedValues={totalEnd == null}
+        thisYear={thisYear}
         sel={selIn}
-        onSel={(i) => setSel(i + start)}
+        onSel={(i) => setSel(dates[i])}
       />
-      {canSlide && (
-        <>
-          <Scrubber values={all} days={span} back={back} onBack={setBack} label={rangeText} />
-          <div className="scrub-cap">
-            <span className="num">◀ なぞって移動 ▶　{rangeText}</span>
-            {back > 0 && (
-              <button type="button" className="link-btn" onClick={() => setBack(0)}>
-                最新へ
-              </button>
-            )}
-          </div>
-        </>
-      )}
+      {canSlide && <Scrubber values={all} days={span} back={back} onBack={setBack} label={rangeText} />}
+      <div className="scrub-cap">
+        <span className="num">{canSlide ? `◀ なぞって移動 ▶　${rangeText}` : rangeText}</span>
+        <span>
+          {back > 0 && (
+            <button type="button" className="link-btn" onClick={() => setBack(0)}>
+              最新へ
+            </button>
+          )}
+          <button type="button" className="link-btn" onClick={() => setFull(!full)}>
+            {full ? `${PERIOD_LABEL[per]}に戻す` : '全期間'}
+          </button>
+        </span>
+      </div>
+      {hist === undefined && <p className="note">1 年より前を読み込み中…</p>}
+      {hist === null && <p className="note">1 年より前の株価を読めなかったので、直近 1 年だけ表示しています。</p>}
       {picked.length > 0 && (
         <div className="tm-picked">
           {picked.map((m, i) => (

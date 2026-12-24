@@ -1,5 +1,5 @@
 import type { Trade } from './db';
-import type { Latest } from './data';
+import type { History, Latest } from './data';
 
 /**
  * 「自分の売買だけ」の資産の推移（端末内で計算。外には送らない）。
@@ -91,13 +91,33 @@ function splitFactor(ratio: number): number {
 
 const dayNum = (s: string) => Date.parse(`${s}T00:00:00Z`) / 86400000;
 
-export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
-  const dates = d.dates;
+/** 長い履歴（あれば）と直近 1 年の株価を 1 本の日付の並びにまとめる */
+function joinPrices(d: Latest, h: History | null) {
+  const first = d.dates[0];
+  const older = h ? h.dates.filter((x) => x < first) : [];
+  const dates = [...older, ...d.dates];
+  const hi = new Map((h?.dates ?? []).map((x, i) => [x, i]));
+  const by = new Map(d.stocks.map((s) => [s.code, s]));
+  const closeOf = (code: string): (number | null)[] | null => {
+    const s = by.get(code);
+    const long = h?.close[code];
+    if (!s && !long) return null;
+    return dates.map((x, i) => {
+      const k = hi.get(x);
+      // 最後の日は画面のほかの場所と同じ「いまの株価」にそろえる
+      if (s && i === dates.length - 1) return s.last;
+      const v = k != null ? long?.[k] : null;
+      return v ?? (s && i >= older.length ? s.series[i - older.length] : null) ?? null;
+    });
+  };
+  return { dates, closeOf };
+}
+
+export function assetTrend(trades: Trade[], d: Latest, h: History | null = null): AssetTrend | null {
+  const { dates, closeOf } = joinPrices(d, h);
   const n = dates.length;
   if (!trades.length || !n) return null;
   const last = dates[n - 1];
-  const by = new Map(d.stocks.map((s) => [s.code, s]));
-
   const groups = new Map<string, Trade[]>();
   for (const t of trades) {
     const k = t.code || `name:${t.name}`;
@@ -111,34 +131,22 @@ export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
 
   for (const raw of groups.values()) {
     const list = [...raw].sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
-    const s = by.get(list[0].code);
-    const idxOf = (date: string) => dates.indexOf(date);
-
+    const closes = list[0].code ? closeOf(list[0].code) : null;
+    // 分割の倍率は売買のたびに見直す（前に手放したあとで分割した銘柄を、また買うことがあるため）
     let factor = 1;
-    if (s) {
-      for (const t of list) {
-        const i = idxOf(t.date);
-        const c = i >= 0 ? s.series[i] : null;
-        if (c) {
-          factor = splitFactor(t.price / c);
-          break;
-        }
-      }
-    }
 
     /** その日の株価。履歴があれば終値、なければ前後の約定単価を直線でつなぐ */
     let lastClose: number | null = null;
     const priceAt = (i: number, avg: number): number => {
-      if (s) {
-        const c = s.series[i];
-        if (c != null) lastClose = c * factor;
-        if (lastClose != null) return lastClose;
+      if (closes) {
+        lastClose = closes[i] ?? lastClose;
+        if (lastClose != null) return lastClose * factor;
       }
       const day = dates[i];
       const prev = [...list].reverse().find((t) => t.date <= day);
       const next = list.find((t) => t.date > day);
       if (!prev) return avg;
-      if (!next) return s ? s.last * factor : avg;
+      if (!next) return avg;
       const a = dayNum(prev.date);
       const b = dayNum(next.date);
       return prev.price + ((next.price - prev.price) * (dayNum(day) - a)) / (b - a);
@@ -152,6 +160,8 @@ export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
       // 最後の日には、それより後の約定（まだ終値のない日の売買）も入れて「いま」にそろえる
       while (p < list.length && (i === n - 1 || list[p].date <= dates[i])) {
         const t = list[p++];
+        const c = closes?.[dates.indexOf(t.date)];
+        if (c) factor = splitFactor(t.price / c);
         let pl: number | null = null;
         if (t.side === 'buy') {
           avg = (avg * qty + t.price * t.qty) / (qty + t.qty);
@@ -170,7 +180,7 @@ export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
       if (qty > 0) {
         const px = priceAt(i, avg);
         open = (px - avg) * qty;
-        if (!s) estimated.add(list[0].name);
+        if (!closes) estimated.add(list[0].name);
         if (i === n - 1) value += px * qty;
       }
       pnl[i] += realized + open;
