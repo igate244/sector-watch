@@ -35,9 +35,17 @@ export interface Pin {
   at: number;
 }
 
+/** 銘柄ごとに変えた見直しライン（取得単価からの割合）。null は「出さない」。変えていない銘柄は入れない */
+export interface StopRule {
+  code: string;
+  pct: number | null;
+  at: number;
+}
+
 class SectorWatchDB extends Dexie {
   trades!: Table<Trade, string>;
   pins!: Table<Pin, string>;
+  stops!: Table<StopRule, string>;
 
   constructor() {
     super('sector-watch');
@@ -47,6 +55,11 @@ class SectorWatchDB extends Dexie {
     this.version(2).stores({
       trades: 'id, date, code, &key',
       pins: 'code, at',
+    });
+    this.version(3).stores({
+      trades: 'id, date, code, &key',
+      pins: 'code, at',
+      stops: 'code',
     });
   }
 }
@@ -70,10 +83,13 @@ export interface Backup {
   trades: Trade[];
   /** ピン留め（v0.27 から。古いバックアップにはない） */
   pins?: Pin[];
+  /** 見直しラインと預り金（v0.32 から） */
+  stops?: StopRule[];
+  cash?: { amount: number; at: number } | null;
 }
 
 export async function exportAll(): Promise<Backup> {
-  return { app: 'sector-watch', version: 1, exportedAt: new Date().toISOString(), trades: await db.trades.toArray(), pins: await db.pins.toArray() };
+  return { app: 'sector-watch', version: 1, exportedAt: new Date().toISOString(), trades: await db.trades.toArray(), pins: await db.pins.toArray(), stops: await db.stops.toArray() };
 }
 
 /** 復元。mode='merge' は足りないものだけ足す。'replace' は全部入れ替える */
@@ -82,11 +98,16 @@ export async function importAll(data: unknown, mode: 'merge' | 'replace'): Promi
   if (b?.app !== 'sector-watch' || !Array.isArray(b.trades)) throw new Error('このアプリのバックアップではありません');
   const trades = b.trades;
   const pins = Array.isArray(b.pins) ? b.pins : null;
-  return db.transaction('rw', db.trades, db.pins, async () => {
+  const stops = Array.isArray(b.stops) ? b.stops : null;
+  return db.transaction('rw', db.trades, db.pins, db.stops, async () => {
     // ピンは同じ銘柄なら上書き（入れ替えのときも、ピンのないバックアップなら今のピンは残す）
     if (pins) {
       if (mode === 'replace') await db.pins.clear();
       await db.pins.bulkPut(pins);
+    }
+    if (stops) {
+      if (mode === 'replace') await db.stops.clear();
+      await db.stops.bulkPut(stops);
     }
     if (mode === 'replace') {
       await db.trades.clear();

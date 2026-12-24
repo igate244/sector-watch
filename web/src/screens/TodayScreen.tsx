@@ -5,6 +5,8 @@ import { asHorizon, chartDays, PERIOD_LABEL, PERIODS, retOf, usePeriod, winRet, 
 import { useHeldCodes, usePositions } from '../lib/useHoldings';
 import { usePinnedCodes } from '../lib/pins';
 import { holdCheck } from '../lib/holdCheck';
+import { stopOf, useStops } from '../lib/stops';
+import { TodoCard } from '../components/TodoCard';
 import { HoldChip } from '../components/HoldChip';
 import { Freshness, Loading, StockRow } from '../components/parts';
 import { Card, Count, Empty, Pct, Segmented, SettingsButton, TopBar } from '../components/ui';
@@ -23,6 +25,7 @@ export default function TodayScreen({ state, nav }: { state: DataState; nav: Nav
       <Loading state={state} />
       {d && (
         <>
+          <TodoCard d={d} nav={nav} />
           <Card>
             <div className="market-grid">
               <MarketKpi m={d.market.n225} label="日経平均" h={h} />
@@ -156,11 +159,12 @@ function MarketChart({ d, h }: { d: Latest; h: Period }) {
 function HeldToday({ d, stocks, h, nav }: { d: Latest; stocks: Stock[]; h: Period; nav: Nav }) {
   const [all, setAll] = useState(false);
   const pos = usePositions();
+  const stops = useStops();
   if (!stocks.length) return null;
   const avgOf = new Map((pos ?? []).filter((p) => p.qty > 0).map((p) => [p.code, p]));
   const checks = stocks.flatMap((s) => {
     const p = avgOf.get(s.code);
-    return p ? [{ s, p, c: holdCheck(s, p.avg, d) }] : [];
+    return p ? [{ s, p, c: holdCheck(s, p.avg, d, stopOf(stops, s.code)) }] : [];
   });
   const alerts = checks.filter((x) => x.c.level !== 'ok').sort((a, b) => (a.c.level === 'review' ? -1 : 1) - (b.c.level === 'review' ? -1 : 1));
   const list = [...stocks].sort((a, b) => Math.abs(retOf(b, h) ?? 0) - Math.abs(retOf(a, h) ?? 0));
@@ -168,7 +172,7 @@ function HeldToday({ d, stocks, h, nav }: { d: Latest; stocks: Stock[]; h: Perio
     <Card title={<>保有株 <Count n={stocks.length} /></>} action={<span className="note" style={{ margin: 0 }}>動きの大きい順</span>}>
       <div className="list">
         {(all ? list : list.slice(0, 5)).map((s) => (
-          <StockRow key={s.code} s={s} showSector compact onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
+          <StockRow key={s.code} s={s} showSector compact mine onOpen={() => nav.open({ kind: 'stock', code: s.code })} />
         ))}
       </div>
       {list.length > 5 && (
@@ -193,7 +197,7 @@ function HeldToday({ d, stocks, h, nav }: { d: Latest; stocks: Stock[]; h: Perio
           <button
             type="button"
             className="btn ask-pro hold-ask"
-            onClick={() => askGemini(promptForHoldings(checks.map((x) => ({ s: x.s, qty: x.p.qty, avg: x.p.avg, firstBuy: x.p.firstBuy })), d.asof))}
+            onClick={() => askGemini(promptForHoldings(checks.map((x) => ({ s: x.s, qty: x.p.qty, avg: x.p.avg, firstBuy: x.p.firstBuy, stop: stopOf(stops, x.s.code) })), d.asof))}
           >
             ✦ 保有をまとめて「持ってて大丈夫？」を AI に聞く
           </button>

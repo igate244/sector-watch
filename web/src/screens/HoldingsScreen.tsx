@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react';
 import { HoldChip } from '../components/HoldChip';
 import { holdCheck } from '../lib/holdCheck';
+import { earningsAhead } from '../lib/earnings';
+import { setStop, stopOf, useStops } from '../lib/stops';
+import { EarningsNote } from '../components/EarningsNote';
 import { askGemini, promptForHold, promptForHoldings } from '../lib/askGemini';
 import { AssetTrendCard } from '../components/AssetTrendCard';
 import { TradeStatsCard } from '../components/TradeStatsCard';
@@ -17,7 +20,7 @@ import { shortName } from './SectorsScreen';
 import { PERIOD_LABEL, retOf, usePeriod } from '../lib/period';
 import { togglePin, usePins } from '../lib/pins';
 import { useHeldCodes } from '../lib/useHoldings';
-import { StockRow } from '../components/parts';
+import { EarningsLine, StockRow } from '../components/parts';
 
 type View = 'hold' | 'pin';
 
@@ -151,6 +154,7 @@ function PinnedView({ state, nav }: { state: DataState; nav: Nav }) {
 
 function HoldView({ state, nav }: { state: DataState; nav: Nav }) {
   const positions = usePositions();
+  const stops = useStops();
   const [showClosed, setShowClosed] = useState(false);
   const d = state.data;
   const by = d ? stockByCode(d) : new Map();
@@ -262,12 +266,12 @@ function HoldView({ state, nav }: { state: DataState; nav: Nav }) {
                 type="button"
                 className="btn ask-pro hold-ask"
                 onClick={() =>
-                  askGemini(promptForHoldings(priced.map((r) => ({ s: r.s, qty: r.p.qty, avg: r.p.avg, firstBuy: r.p.firstBuy })), d.asof))
+                  askGemini(promptForHoldings(priced.map((r) => ({ s: r.s, qty: r.p.qty, avg: r.p.avg, firstBuy: r.p.firstBuy, stop: stopOf(stops, r.s.code) })), d.asof))
                 }
               >
                 ✦ 保有 {priced.length} 銘柄をまとめて AI に聞く
               </button>
-              <p className="note">✓ 大丈夫・⚠ 注意（この銘柄だけの下げ）・✋ 見直し（取得から −10% 超）はアプリの数字での目安。押すと質問をコピーして Gemini を開きます。</p>
+              <p className="note">✓ 大丈夫・⚠ 注意（この銘柄だけの下げ）・✋ 見直し（取得から −10% 超。銘柄を押すと変えられます）はアプリの数字での目安。押すと質問をコピーして Gemini を開きます。</p>
             </>
           )}
         </Card>
@@ -339,7 +343,9 @@ function HoldingRow({
 }) {
   const { p, s } = r;
   const per = usePeriod();
-  const hc = holdCheck(s, p.avg, d);
+  const stop = stopOf(useStops(), s.code);
+  const hc = holdCheck(s, p.avg, d, stop);
+  const ahead = earningsAhead(s, true);
   return (
     <div className="hrow" data-open={open}>
       <button type="button" className="hrow-main" onClick={onToggle} aria-expanded={open}>
@@ -353,6 +359,7 @@ function HoldingRow({
             <span className="num">¥{yen(p.avg, 0)}→{s.last.toLocaleString('ja-JP')}</span>
             <span className="num">{total ? Math.round((r.val / total) * 100) : 0}%</span>
           </span>
+          <EarningsLine s={s} held />
         </span>
         <span className="hrow-day">
           <Pct v={r.dayR} />
@@ -379,10 +386,12 @@ function HoldingRow({
             <span aria-hidden>{hc.icon}</span> {hc.reason}
             {hc.gemini && <span className="muted">（夜の Gemini の見立て: {hc.gemini}）</span>}
           </p>
+          {ahead && <EarningsNote e={ahead} />}
+          <StopPicker code={s.code} avg={p.avg} stop={stop} />
           <button
             type="button"
             className="btn ask-pro hold-ask"
-            onClick={() => askGemini(promptForHold({ s, qty: p.qty, avg: p.avg, firstBuy: p.firstBuy }))}
+            onClick={() => askGemini(promptForHold({ s, qty: p.qty, avg: p.avg, firstBuy: p.firstBuy, stop }))}
           >
             ✦ このまま持ってて大丈夫？（Gemini に聞く）
           </button>
@@ -398,6 +407,27 @@ function HoldingRow({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+const STOPS: [string, string][] = [
+  ['-0.05', '−5%'],
+  ['-0.1', '−10%'],
+  ['-0.15', '−15%'],
+  ['-0.2', '−20%'],
+  ['none', 'なし'],
+];
+
+/** 見直しライン（取得単価から何 % 下げたら ✋ を出すか）を銘柄ごとに選ぶ */
+function StopPicker({ code, avg, stop }: { code: string; avg: number; stop: number | null }) {
+  return (
+    <div className="stop-pick">
+      <div className="stop-head">
+        <span>見直しライン</span>
+        <span className="muted num">{stop == null ? '✋ は出しません' : `¥${yen(avg * (1 + stop), 0)} を割ったら ✋`}</span>
+      </div>
+      <Segmented label="見直しライン" value={stop == null ? 'none' : String(stop)} onChange={(v) => void setStop(code, v === 'none' ? null : Number(v))} options={STOPS} />
     </div>
   );
 }

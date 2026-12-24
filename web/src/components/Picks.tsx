@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Nav } from '../App';
 import type { Latest as Data, PickItem, PickView } from '../lib/data';
+import { EarningsLine } from './parts';
 import { Card } from './ui';
 
 const VIEW_CLASS: Record<PickView, string> = { 買い: 'badge-buy', 様子見: 'badge-watch', 見送り: 'badge-caution' };
@@ -33,6 +34,7 @@ export function PicksCard({ d, nav }: { d: Data; nav: Nav }) {
       </Card>
     );
   }
+  const stocks = new Map(d.stocks.map((s) => [s.code, s]));
   const by = new Map(pk.items.map((it) => [it.code, it]));
   const stale = pk.asof !== d.asof;
   return (
@@ -58,6 +60,7 @@ export function PicksCard({ d, nav }: { d: Data; nav: Nav }) {
                       {it?.name ?? t.code}
                       <span className="muted num"> {t.code}</span>
                     </span>
+                    {stocks.has(t.code) && <EarningsLine s={stocks.get(t.code)!} />}
                     <span className="pk-reason">{t.reason}</span>
                   </span>
                   <span className="pk-side">

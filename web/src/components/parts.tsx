@@ -2,6 +2,7 @@ import type { DataState, Latest, Stock } from '../lib/data';
 import { HORIZONS } from '../lib/data';
 import { decOf, retOf, usePeriod, type Period } from '../lib/period';
 import { businessDaysSince, dateJa, dir, HORIZON_LABEL, signed, timeJa } from '../lib/format';
+import { earningsAhead, earningsText, nextEarnings } from '../lib/earnings';
 import { Chg, DecompInline, Pct, SignalBadge } from './ui';
 
 /** データの鮮度。古い値を最新と見間違えないよう、常に画面の上に出す */
@@ -49,7 +50,8 @@ export function StockRow({
   p,
   onOpen,
   showSector,
-  held,
+  held = false,
+  mine = false,
   pinned,
   rank,
   compact,
@@ -60,6 +62,8 @@ export function StockRow({
   onOpen: () => void;
   showSector?: boolean;
   held?: boolean;
+  /** 保有株だけの一覧（「保有」の印は出さず、決算の近さだけ保有として見る） */
+  mine?: boolean;
   /** ピン留めしている（名前の横に ★） */
   pinned?: boolean;
   /** ランキングの順位（付けると左に番号と値上がり幅を出す） */
@@ -80,7 +84,7 @@ export function StockRow({
           {pinned && <span className="pin-tag" aria-label="ピン留め">★</span>}
           {s.signal.strict && <span className="strict-tag">厳選</span>}
           {held && <span className="held-tag">保有</span>}
-          <EarningsSoon s={s} />
+          <EarningsSoon s={s} held={held || mine} />
         </span>
         <span className="row-sub">
           <span className="num">{s.code}</span>
@@ -93,6 +97,7 @@ export function StockRow({
           )}
           <SignalBadge label={s.signal.label} days={s.signal.days} capped={s.signal.capped} />
         </span>
+        <EarningsLine s={s} held={held || mine} />
         {compact ? null : s.signal.label === 'rise' && s.rise && rank == null ? (
           <span className="hits">
             {s.rise.hits.map((x, i) => (
@@ -170,11 +175,20 @@ export function HeatTable({ d, onOpen }: { d: Latest; onOpen: (name: string) => 
   );
 }
 
-/** 決算が 7 日以内なら印を付ける（目安の日付は出さない） */
-export function EarningsSoon({ s }: { s: Stock }) {
-  const e = s.earnings;
-  if (!e?.next || e.next_est) return null;
-  const days = Math.round((new Date(e.next + 'T00:00:00+09:00').getTime() - Date.now()) / 86400000);
-  if (days < -1 || days > 7) return null;
-  return <span className="earn-tag">決算 {Number(e.next.slice(5, 7))}/{Number(e.next.slice(8, 10))}</span>;
+/** 決算が近い銘柄の行。保有と買い候補は「またぐと危ない」ので 1 行使って目立たせ、未発表の目安でも出す */
+export function EarningsLine({ s, held = false }: { s: Stock; held?: boolean }) {
+  const e = earningsAhead(s, held);
+  if (!e) return null;
+  return (
+    <span className="earn-line num">
+      <span aria-hidden>⏰</span> {earningsText(e)}
+    </span>
+  );
+}
+
+/** それ以外の銘柄は、日付が決まっていて 7 日以内のときだけ名前の横に小さく */
+function EarningsSoon({ s, held }: { s: Stock; held: boolean }) {
+  const e = nextEarnings(s);
+  if (!e || e.est || e.days > 7 || earningsAhead(s, held)) return null;
+  return <span className="earn-tag">決算 {Number(e.date.slice(5, 7))}/{Number(e.date.slice(8, 10))}</span>;
 }

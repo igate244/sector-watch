@@ -67,7 +67,7 @@ reading-log と同じ OAuth クライアント ID を使い回せる。
    「承認済みの JavaScript 生成元」に `https://igate244.github.io` を追加
 2. GitHub の Variables に `GOOGLE_CLIENT_ID` を追加
 
-未設定でも、設定画面から JSON の書き出し・読み込みはできる。
+未設定でも、「今日」か設定の「外に保存」から共有メニューでドライブなどに残せる。設定すると、接続中は記録を変えるたびに自動で保存する。
 
 ### 5. スマホに入れる
 `https://igate244.github.io/sector-watch/` を開いて「ホーム画面に追加」。

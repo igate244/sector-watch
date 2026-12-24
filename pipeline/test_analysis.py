@@ -250,6 +250,32 @@ def test_streak():
     assert history.streak("", "1", "caution", "2026-12-24", days) is None
 
 
+def test_live():
+    """本物の記録: 新しく出た日だけを数え、TOPIX との差を測る"""
+    from . import history, live
+    ix = pd.bdate_range("2026-12-01", periods=12)
+    d = [f"{x:%Y-%m-%d}" for x in ix]
+    flat = pd.Series(100.0, index=ix)
+    up = pd.Series([100.0 * 1.01 ** i for i in range(12)], index=ix)
+    rows = [
+        {"date": d[0], "code": "1", "signal": "buy", "days": "9"},                     # 前から続いていた → 数えない
+        {"date": d[0], "code": "2", "signal": "buy", "days": "1"},
+        {"date": d[1], "code": "1", "signal": "buy", "pick_view": "買い", "top3": "1"},  # 買い候補は続き、見立ては新しい
+        {"date": d[1], "code": "2", "signal": "caution"},
+        {"date": d[2], "code": "2", "signal": "buy", "strict": "1"},                   # 出直しは数える
+        {"date": d[10], "code": "1", "signal": "rise"},                                # まだ結果が出ていない
+        {"date": d[10], "code": "9", "signal": "buy", "days": "1"},                    # 株価がない
+    ]
+    text = history.merge("", rows and [{c: r.get(c, "") for c in history.COLUMNS} for r in rows])
+    r = live.outcomes(text, {"1.T": up, "2.T": flat}, flat, ["1", "2"])
+    s = r["signals"]
+    assert s["buy"]["5"]["n"] == 2 and s["buy"]["5"]["win"] == 0, s["buy"]
+    assert s["view_buy"]["5"]["n"] == 1 and abs(s["view_buy"]["5"]["mean"] - (1.01 ** 5 - 1)) < 1e-4
+    assert s["top3"]["10"]["n"] == 1 and s["strict"]["5"]["n"] == 1 and s["rise"]["5"] is None
+    assert r["issued"]["rise"] == 1 and r["issued"]["buy"] == 3 and r["days"] == 4, r["issued"]
+    assert r["base"]["5"]["n"] == 6 and live.outcomes("", {}, flat, []) is None
+
+
 def test_splits():
     from . import prices
     col = pd.Series([0, 5.0, 0, np.nan, 1.0], index=idx[:5])
@@ -320,6 +346,8 @@ if __name__ == "__main__":
     print("ニュース確認の順番: OK")
     test_streak()
     print("要注意の日数: OK")
+    test_live()
+    print("本物の記録の成績: OK")
     test_splits()
     print("株式分割: OK")
     test_kessan_merge()

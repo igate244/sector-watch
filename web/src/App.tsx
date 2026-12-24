@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLatest } from './lib/data';
 import { PeriodContext, savedPeriod, savePeriod, type Period } from './lib/period';
-import { autoBackup } from './lib/drive';
+import { useAutoBackup } from './lib/backup';
 import { SplitsContext } from './lib/splits';
 import { Icon, PeriodPicker } from './components/ui';
 import TodayScreen from './screens/TodayScreen';
@@ -29,6 +29,8 @@ export interface Nav {
   back: () => void;
   /** 候補タブを、指定の種類で開く（今日の件数タイルから） */
   signals: (k: SigKind) => void;
+  /** 保有タブを開く */
+  holdings: () => void;
 }
 
 const MARK = 'sector-watch-overlay';
@@ -70,9 +72,7 @@ export default function App() {
   const [stack, setStack] = useState<Overlay[]>([]);
   const [period, setPeriod] = useState<Period>(savedPeriod);
 
-  useEffect(() => {
-    void autoBackup();
-  }, []);
+  useAutoBackup();
 
   useEffect(() => {
     const onPop = () => setStack((s) => s.slice(0, -1));
@@ -142,6 +142,7 @@ export default function App() {
       changeSig(k);
       changeTab('signals');
     },
+    holdings: () => changeTab('holdings'),
   };
 
   const changePeriod = (v: Period) => {

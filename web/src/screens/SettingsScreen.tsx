@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
 import type { DataState } from '../lib/data';
-import { exportAll, importAll } from '../lib/db';
+import * as backup from '../lib/backup';
 import * as drive from '../lib/drive';
 import { Card, TopBar } from '../components/ui';
 import type { Nav } from '../App';
-import { jstDay } from '../lib/format';
 import { CHANGELOG, VERSION } from '../lib/changelog';
 
 export default function SettingsScreen({ state, nav }: { state: DataState; nav: Nav }) {
@@ -122,29 +121,37 @@ function Backup() {
     }
   };
 
-  const exportJson = () =>
+  const save = () =>
     run(async () => {
-      const data = await exportAll();
-      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `sector-watch_${jstDay()}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      const r = await backup.saveOutside();
+      return r === 'shared' ? '共有先に渡しました' : r === 'downloaded' ? 'ダウンロードに保存しました' : undefined;
     });
 
   const restore = (data: unknown) =>
     run(async () => {
       const replace = window.confirm('今の記録を消して置き換えますか？\n「キャンセル」なら、足りない記録だけ足します。');
-      const n = await importAll(data, replace ? 'replace' : 'merge');
+      const n = await backup.restoreAll(data, replace ? 'replace' : 'merge');
       return `${n} 件を復元しました`;
     });
 
   const last = drive.lastBackupAt();
+  const st = backup.useBackupState();
 
   return (
-    <Card title="バックアップ（保有の記録・ピン留め）">
-      <p className="muted small">保有の記録とピン留めはこの端末の中にだけある。ブラウザのデータを消すと消えるので、外にも置いておく。</p>
+    <Card title="バックアップ">
+      <p className="small">
+        {st?.dirty ? (
+          <strong className="warn-text">⚠ まだ外に保存していない記録があります</strong>
+        ) : st?.at ? (
+          <strong className="hold-ok">✓ 今の記録は保存済み</strong>
+        ) : (
+          <strong>まだ保存していません</strong>
+        )}
+        {st?.at && <span className="muted">（前回 {new Date(st.at).toLocaleString('ja-JP')}）</span>}
+      </p>
+      <p className="muted small">
+        売買の記録・ピン留め・見直しライン・預り金は、この端末の中にだけある。「外に保存」で共有メニューが開くので、ドライブを選べば残せる。
+      </p>
       {drive.driveAvailable ? (
         <>
           <p className="small">
@@ -158,9 +165,7 @@ function Backup() {
               disabled={busy}
               onClick={() =>
                 void run(async () => {
-                  const t = await drive.getToken(true);
-                  if (!t) return;
-                  await drive.backupNow(t);
+                  if (!(await backup.saveToDrive(true))) return;
                   return 'ドライブの「セクター観測」フォルダに保存しました';
                 })
               }
@@ -202,23 +207,23 @@ function Backup() {
               ))}
             </ul>
           )}
-          <p className="muted small">接続は 1 時間で切れるので、自動では保存されない。ときどき「バックアップ」を押すこと。</p>
+          <p className="muted small">接続中（1 時間）は、記録を変えるたびに自動で保存する。切れたあとは「今日」の画面でお知らせする。</p>
         </>
       ) : (
-        <p className="muted small">Google ドライブ連携は未設定（README の手順を参照）。下の JSON 書き出しは使える。</p>
+        <p className="muted small">記録を変えると「今日」の画面でお知らせする。Google ドライブへの自動保存は、連携の設定をすると使える。</p>
       )}
       <div className="btn-row">
-        <button type="button" className="btn" disabled={busy} onClick={() => void exportJson()}>
-          JSON に書き出す
+        <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+          外に保存
         </button>
         <button type="button" className="btn" disabled={busy} onClick={() => input.current?.click()}>
-          JSON から読み込む
+          ファイルから戻す
         </button>
       </div>
       <input
         ref={input}
         type="file"
-        accept=".json,application/json"
+        accept=".json,.txt,application/json,text/plain"
         hidden
         onChange={async (e) => {
           const f = e.target.files?.[0];
@@ -228,7 +233,7 @@ function Backup() {
           try {
             data = JSON.parse(await f.text());
           } catch {
-            setMsg('ファイルを読めませんでした（JSON ではないか、途中で切れています）');
+            setMsg('ファイルを読めませんでした（バックアップではないか、途中で切れています）');
             return;
           }
           await restore(data);

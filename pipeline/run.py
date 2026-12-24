@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from . import analysis, events, history, news, picks, prices, track, watchlist
+from . import analysis, events, history, live, news, picks, prices, track, watchlist
 
 ORDER = {"buy": 0, "caution": 1, "rise": 2, "watch": 3, "none": 4}
 
@@ -457,6 +457,15 @@ def main() -> None:
     (out / "latest.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     write_stock_intraday(out, rows, intra_raw, asof)
     if tr:
+        # 本物の記録の成績。リストから外した銘柄の株価は、ここで足りない分だけ取る
+        try:
+            gone = [c + ".T" for c in sorted(live.codes(past)) if c + ".T" not in closes]
+            every = {**closes, **(prices.download_closes(gone) if gone else {})}
+            tr["live"] = live.outcomes(past, every, bench, [r["code"] for r in rows])
+            if tr["live"]:
+                print(f"[live] 本物の記録 {tr['live']['days']} 日ぶん / 新しく出した回数 {tr['live']['issued']}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[live] 失敗: {exc}")
         (out / "track.json").write_text(json.dumps(tr, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     (out / "codes.json").write_text(json.dumps(sorted([c, n] for c, n in names.items()), ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
