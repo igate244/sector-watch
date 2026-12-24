@@ -57,9 +57,19 @@ def main() -> None:
     rows, errors = watchlist.parse("セクター,コード,銘柄名\n半導体,８０３５,\n半導体,130a,\n半導体,12,\n,,\n半導体,8035,\n")
     assert [r["code"] for r in rows] == ["8035", "130A"], rows
     assert len(errors) == 2, errors
+    # 上場したばかりの銘柄が 1 つあっても、成績のやり直し（上場前の日も計算する）が落ちない。
+    # 毎日の株価を切って計算したものと、まとめて計算したものが同じになる
+    from . import track
+    young = dict(closes)
+    young["1004.T"] = young["1004.T"].iloc[-40:]
+    tr = track.backtest(watch, young, market, volumes, days=60)
+    assert tr["days"] == 60 and tr["since"]["1003"]["label"] == "caution", tr["since"]
+    for n in (300, 280, 262):
+        cut = idx[n - 1]
+        slow = analysis.analyze(watch, {t: s[s.index <= cut] for t, s in closes.items()}, market[:cut], {"2001.T": vol[:cut]})
+        fast = analysis.analyze(watch, None, None, volumes, panel=analysis.Panel.build(watch, closes, market).upto(n))
+        assert slow == fast, n
     print("OK")
-
-
 
 
 def test_earnings_estimate_not_promoted() -> None:
@@ -185,6 +195,111 @@ def test_history_reuse():
     assert run.history_stale(h, ["1111"], "2026-12-25", c(500.0))
 
 
+def test_news_rotation():
+    """1 晩に聞ける数が足りなくても、何日も確認されない銘柄が出ない。買い・初動は毎晩確かめる"""
+    from . import news, run
+    asked: list[str] = []
+
+    class G:
+        left = 0
+
+    def judge(g, st, m, asof):
+        if g.left <= 0:
+            return None
+        g.left -= 1
+        asked.append(st["code"])
+        return {"by": "gemini", "v": news.NEWS_VERSION, "kind": "drop", "asof": asof, "bad_news": st["code"] == "W39", "summary": ""}
+
+    keep = news.judge_stock, news.headlines
+    news.judge_stock, news.headlines = judge, lambda name: None
+    try:
+        prev: dict = {}
+        last: dict[str, int] = {}
+        for day in range(1, 13):
+            g = G()
+            g.left = 15
+            asked.clear()
+            st = [{"code": f"B{i}", "name": "", "z20": -1.0, "signal": {"label": "buy", "reason": "x"}} for i in range(5)]
+            st += [{"code": f"W{i}", "name": "", "z20": -i / 10, "signal": {"label": "watch", "reason": "x"}} for i in range(40)]
+            run.attach_news(st, prev, f"2026-12-{day:02d}", None, g)
+            assert {f"B{i}" for i in range(5)} <= set(asked), "買い候補は毎晩"
+            last.update({c: day for c in asked})
+            prev = {"stocks": st}
+        assert len(last) == 45 and min(last.values()) >= 12 - 4, last
+        assert next(s for s in st if s["code"] == "W39")["signal"]["label"] == "caution"
+        # 古すぎる「悪材料あり」だけで要注意のままにしない
+        st = [{"code": "W39", "name": "", "z20": 0, "signal": {"label": "watch", "reason": "x"}}]
+        run.attach_news(st, prev, "2027-01-20", None, None)
+        assert st[0]["signal"]["label"] == "watch"
+    finally:
+        news.judge_stock, news.headlines = keep
+
+
+def test_streak():
+    """Gemini の悪材料で要注意に変わった銘柄も、毎晩の履歴から何日目かを数える"""
+    from . import history
+    head = ",".join(history.COLUMNS)
+    text = "\n".join([head] + [f"{d},{c},x,y,{s}" for d, c, s in (
+        ("2026-12-21", "1", "watch"), ("2026-12-22", "1", "caution"), ("2026-12-23", "1", "caution"),
+        ("2026-12-21", "2", "caution"), ("2026-12-23", "2", "caution"))])
+    days = ["2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"]
+    f = lambda c, asof="2026-12-24": history.streak(text, c, "caution", asof, days)  # noqa: E731
+    assert (f("1")["days"], f("1")["date"]) == (3, "2026-12-22")
+    assert f("1", "2026-12-23")["days"] == 2, "その日の行がもうあっても二重に数えない"
+    assert f("2")["days"] == 2 and f("3")["days"] == 1
+    assert history.streak("", "1", "caution", "2026-12-24", days) is None
+
+
+def test_splits():
+    from . import prices
+    col = pd.Series([0, 5.0, 0, np.nan, 1.0], index=idx[:5])
+    assert prices.split_list(col) == [["2025-01-02", 5.0]]
+    got = prices.merge_splits({"1": [["2024-01-01", 2.0], ["2025-06-01", 3.0]], "2": [["2025-06-01", 2.0]]},
+                              {"1.T": [["2025-07-01", 5.0]], "3.T": []}, "2025-01-01")
+    assert got == {"1": [["2024-01-01", 2.0], ["2025-07-01", 5.0]], "2": [["2025-06-01", 2.0]]}, got
+
+
+def test_kessan_merge():
+    """複数の Excel に載っている会社は、先の決算の日付を使う"""
+    from . import events
+    out: dict = {}
+    events.add_kessan(out, {"1": {"date": "2027-02-05"}, "2": {"date": "2026-11-01"}})
+    events.add_kessan(out, {"1": {"date": "2026-11-05"}, "2": {"date": "2027-02-01"}})
+    assert (out["1"]["date"], out["2"]["date"]) == ("2027-02-05", "2027-02-01")
+
+
+def test_prev_failure():
+    """公開中の結果が読めないときは中止する（Gemini の確認を空で上書きしない）"""
+    import os
+    from . import run
+
+    class R:
+        def __init__(self, code):
+            self.status_code = code
+
+        def raise_for_status(self):
+            raise run.requests.HTTPError(str(self.status_code))
+
+    keep = run.requests.get, run.time.sleep, os.environ.get("PREV_URL")
+    run.time.sleep = lambda s: None
+    os.environ["PREV_URL"] = "https://example.invalid/latest.json"
+    try:
+        run.requests.get = lambda *a, **k: R(404)
+        assert run.load_prev(None) == {}
+        run.requests.get = lambda *a, **k: R(503)
+        try:
+            run.load_prev(None)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError("中止していない")
+    finally:
+        run.requests.get, run.time.sleep = keep[:2]
+        os.environ.pop("PREV_URL")
+        if keep[2] is not None:
+            os.environ["PREV_URL"] = keep[2]
+
+
 if __name__ == "__main__":
     main()
     test_earnings_estimate_not_promoted()
@@ -201,3 +316,13 @@ if __name__ == "__main__":
     print("物差し（TOPIX）: OK")
     test_history_reuse()
     print("長い履歴の使い回し: OK")
+    test_news_rotation()
+    print("ニュース確認の順番: OK")
+    test_streak()
+    print("要注意の日数: OK")
+    test_splits()
+    print("株式分割: OK")
+    test_kessan_merge()
+    print("決算予定の重なり: OK")
+    test_prev_failure()
+    print("前回の結果が読めないとき: OK")

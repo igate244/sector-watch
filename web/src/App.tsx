@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useLatest } from './lib/data';
 import { PeriodContext, savedPeriod, savePeriod, type Period } from './lib/period';
 import { autoBackup } from './lib/drive';
+import { SplitsContext } from './lib/splits';
 import { Icon, PeriodPicker } from './components/ui';
 import TodayScreen from './screens/TodayScreen';
 import SectorsScreen from './screens/SectorsScreen';
@@ -166,6 +167,7 @@ export default function App() {
 
   return (
     <PeriodContext.Provider value={period}>
+    <SplitsContext.Provider value={state.data?.splits}>
     <div className="app">
       <main className="content" key={top ? `${top.kind}:${'code' in top ? top.code : 'name' in top ? top.name : ''}` : tab}>
         {body}
@@ -192,6 +194,7 @@ export default function App() {
         ))}
       </nav>
     </div>
+    </SplitsContext.Provider>
     </PeriodContext.Provider>
   );
 }

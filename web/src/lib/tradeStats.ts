@@ -1,4 +1,5 @@
 import type { Trade } from './db';
+import { groupByStock } from './holdings';
 
 /**
  * 売買の成績（端末内で計算。外には送らない）。
@@ -50,14 +51,8 @@ export interface TradeStats {
 const dayNum = (s: string) => Date.parse(`${s}T00:00:00Z`) / 86400000;
 
 export function exitsOf(trades: Trade[]): Exit[] {
-  const byCode = new Map<string, Trade[]>();
-  for (const t of trades) {
-    const k = t.code || `name:${t.name}`;
-    byCode.set(k, [...(byCode.get(k) ?? []), t]);
-  }
   const out: Exit[] = [];
-  for (const [, list] of byCode) {
-    list.sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
+  for (const list of groupByStock(trades)) {
     let qty = 0;
     let avg = 0;
     let avgDay = 0;

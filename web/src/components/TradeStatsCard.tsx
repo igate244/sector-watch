@@ -1,10 +1,9 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import type { Nav } from '../App';
 import { askGemini, copyNow, toast } from '../lib/askGemini';
-import { db } from '../lib/db';
+import { useTrades } from '../lib/useHoldings';
 import { type Latest, stockByCode } from '../lib/data';
-import { dir, signedYen } from '../lib/format';
+import { dir, jstDay, signedYen } from '../lib/format';
 import { positions } from '../lib/holdings';
 import { type Exit, type Group, promptForReview, tradeStats } from '../lib/tradeStats';
 import { Card, Pct } from './ui';
@@ -44,7 +43,7 @@ function GroupTable({ title, gs }: { title: string; gs: Group[] }) {
 
 /** 売買の成績（勝率・損益・口座別・保有期間別）と、AI に分析してもらうボタン */
 export function TradeStatsCard({ d, nav }: { d: Latest | null; nav: Nav }) {
-  const trades = useLiveQuery(() => db.trades.toArray(), []);
+  const trades = useTrades();
   const [open, setOpen] = useState(false);
   if (!trades) return null;
   const s = tradeStats(trades);
@@ -67,7 +66,7 @@ export function TradeStatsCard({ d, nav }: { d: Latest | null; nav: Nav }) {
           sector: st?.sector,
         };
       });
-    return promptForReview(s, held, d?.asof ?? new Date().toISOString().slice(0, 10));
+    return promptForReview(s, held, d?.asof ?? jstDay());
   };
   const best = [...s.exits].sort((a, b) => b.pl - a.pl).slice(0, 3);
   const worst = [...s.exits].sort((a, b) => a.pl - b.pl).slice(0, 3);

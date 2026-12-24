@@ -101,8 +101,15 @@ def parse_kessan_xlsx(content: bytes) -> dict[str, dict]:
                 continue
             kind = str(row.iloc[jk]).strip() if jk is not None and pd.notna(row.iloc[jk]) else ""
             period = str(row.iloc[jp]).strip() if jp is not None and pd.notna(row.iloc[jp]) else ""
-            out[code] = {"date": d, "kind": kind, "period": period}
+            add_kessan(out, {code: {"date": d, "kind": kind, "period": period}})
     return out
+
+
+def add_kessan(out: dict[str, dict], more: dict[str, dict]) -> None:
+    """同じ会社が複数の Excel・シートに載っているときは、新しい（先の）決算の日付を残す。"""
+    for code, x in more.items():
+        if code not in out or x["date"] > out[code]["date"]:
+            out[code] = x
 
 
 def fetch_jpx_kessan() -> dict[str, dict]:
@@ -120,7 +127,7 @@ def fetch_jpx_kessan() -> dict[str, dict]:
             r = requests.get(url, headers=UA, timeout=60)
             r.raise_for_status()
             got = parse_kessan_xlsx(r.content)
-            out.update(got)
+            add_kessan(out, got)
             print(f"[events] 決算発表予定日 {url.rsplit('/', 1)[-1]}: {len(got)} 社")
         except Exception as exc:  # noqa: BLE001
             print(f"[events] {url} を読めませんでした: {exc}")

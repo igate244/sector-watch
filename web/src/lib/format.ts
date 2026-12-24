@@ -1,4 +1,5 @@
 import type { Horizon, SignalLabel } from './data';
+import { isMarketClosed } from './holiday';
 
 export const HORIZON_LABEL: Record<Horizon, string> = { '1': '1日', '5': '5日', '20': '1ヶ月', '60': '3ヶ月' };
 
@@ -52,7 +53,17 @@ export function timeJa(iso: string): string {
   return m ? `${m[1]}:${m[2]}` : '';
 }
 
-/** 終値の日付が今日から何営業日前か（土日だけ考慮。祝日は考えない） */
+/** 日本時間の今日（YYYY-MM-DD） */
+export const jstDay = (ms = Date.now()) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+
+/** チャートの縦軸の目盛り。刻みが 1% より細かいときは小数も出す（丸めると同じ数字が並ぶため） */
+export function tickPct(t: number, step: number): string {
+  const s = Math.abs(step * 100);
+  const nd = Math.abs(s - Math.round(s)) < 1e-6 ? 0 : Math.abs(s * 10 - Math.round(s * 10)) < 1e-6 ? 1 : 2;
+  return `${(Math.abs(t) < 1e-9 ? 0 : t * 100).toFixed(nd)}%`;
+}
+
+/** 終値の日付のあと、大引けを何回過ぎたか（土日・祝日・年末年始は数えない） */
 export function businessDaysSince(iso: string, now = new Date()): number {
   const d = new Date(`${iso}T15:30:00+09:00`);
   let n = 0;
@@ -60,8 +71,7 @@ export function businessDaysSince(iso: string, now = new Date()): number {
   while (cur < now) {
     cur.setDate(cur.getDate() + 1);
     if (cur > now) break;
-    const wd = cur.getDay();
-    if (wd !== 0 && wd !== 6) n++;
+    if (!isMarketClosed(cur)) n++;
   }
   return n;
 }

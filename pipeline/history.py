@@ -100,6 +100,21 @@ def merge(old_text: str, new_rows: list[dict]) -> str:
     return buf.getvalue()
 
 
+def streak(text: str, code: str, label: str, asof: str, dates: list[str]) -> dict | None:
+    """画面に出した判定が asof まで何営業日続いているかを、履歴からさかのぼって数える。
+    成績のやり直し計算では分からない「Gemini の悪材料で要注意に変わった銘柄」のため。dates は営業日（古い順）。"""
+    if not text.strip():
+        return None
+    past = {(r["date"], r["code"]): r["signal"] for r in csv.DictReader(io.StringIO(text))}
+    first = min(d for d, _ in past) if past else asof
+    start, n = asof, 1
+    for d in reversed([x for x in dates if first <= x < asof]):
+        if past.get((d, code)) != label:
+            break
+        start, n = d, n + 1
+    return {"label": label, "date": start, "days": n, "capped": n > 1 and start == first}
+
+
 def save(new_rows: list[dict], path: Path | None = None) -> None:
     path = path or PATH
     if not new_rows:

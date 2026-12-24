@@ -1,4 +1,4 @@
-# 平日の大引け後に株価を取得 → 計算 → ニュース判定 → 画面をビルド → GitHub Pages に公開
+# 平日 3 回（昼・夕方・夜）と main への push で、株価を取得 → 計算 → 画面をビルド → GitHub Pages に公開。ニュースの確認は夜だけ
 name: update
 
 on:
@@ -72,7 +72,7 @@ jobs:
         run: python -m pipeline.run --out web/public/data
 
       - name: 判定の履歴をコミット
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'news' && steps.calc.outputs.skip != 'true'
         run: |
           if [ -z "$(git status --porcelain history/)" ]; then
             echo "履歴の変更なし"; exit 0
@@ -84,6 +84,7 @@ jobs:
           # 計算中に main が進んでいたら、その上に載せ直して push する
           for i in 1 2 3; do
             git pull --rebase origin main && git push origin HEAD:main && exit 0
+            git rebase --abort 2>/dev/null || true   # 途中で止まったままだと次のやり直しも失敗する
             sleep 10
           done
           echo "::warning::履歴を push できませんでした（次の夜の回で同じ日の分は入りません）"

@@ -1,5 +1,7 @@
 import type { Trade } from './db';
 import type { History, Latest } from './data';
+import { groupByStock } from './holdings';
+import type { AdjTrade } from './splits';
 
 /**
  * 「自分の売買だけ」の資産の推移（端末内で計算。外には送らない）。
@@ -78,7 +80,8 @@ export interface AssetTrend {
 }
 
 /**
- * 株式分割の補正。株価の履歴は分割後にそろえてあるが、売買の記録は当時の値段のまま。
+ * 株式分割の補正の予備。ふつうは splits.ts で売買の記録のほうを直してある。
+ * 分割の記録が届いていない銘柄（リストから外した銘柄・2 年より前の分割）では、株価は分割後、記録は当時の値段のままになる。
  * 約定単価 ÷ その日の終値 が大きくずれていたら、近い分割比率を返す（ずれていなければ 1）。
  */
 function splitFactor(ratio: number): number {
@@ -113,24 +116,19 @@ function joinPrices(d: Latest, h: History | null) {
   return { dates, closeOf };
 }
 
-export function assetTrend(trades: Trade[], d: Latest, h: History | null = null): AssetTrend | null {
+export function assetTrend(trades: AdjTrade[], d: Latest, h: History | null = null): AssetTrend | null {
   const { dates, closeOf } = joinPrices(d, h);
   const n = dates.length;
   if (!trades.length || !n) return null;
   const last = dates[n - 1];
-  const groups = new Map<string, Trade[]>();
-  for (const t of trades) {
-    const k = t.code || `name:${t.name}`;
-    groups.set(k, [...(groups.get(k) ?? []), t]);
-  }
+  const at = new Map(dates.map((x, i) => [x, i]));
 
   const pnl = new Array<number>(n).fill(0);
   const estimated = new Set<string>();
   const marks: TradeMark[] = [];
   let value = 0;
 
-  for (const raw of groups.values()) {
-    const list = [...raw].sort((a, b) => a.date.localeCompare(b.date) || (a.side === 'buy' ? -1 : 1));
+  for (const list of groupByStock(trades)) {
     const closes = list[0].code ? closeOf(list[0].code) : null;
     // 分割の倍率は売買のたびに見直す（前に手放したあとで分割した銘柄を、また買うことがあるため）
     let factor = 1;
@@ -160,7 +158,7 @@ export function assetTrend(trades: Trade[], d: Latest, h: History | null = null)
       // 最後の日には、それより後の約定（まだ終値のない日の売買）も入れて「いま」にそろえる
       while (p < list.length && (i === n - 1 || list[p].date <= dates[i])) {
         const t = list[p++];
-        const c = closes?.[dates.indexOf(t.date)];
+        const c = closes?.[at.get(t.date) ?? -1];
         if (c) factor = splitFactor(t.price / c);
         let pl: number | null = null;
         if (t.side === 'buy') {
@@ -174,7 +172,7 @@ export function assetTrend(trades: Trade[], d: Latest, h: History | null = null)
           if (qty === 0) avg = 0;
         }
         // グラフの範囲より前の売買は目印にしない
-        if (t.date >= dates[0]) marks.push({ i, date: t.date, code: t.code, name: t.name, side: t.side, price: t.price, qty: t.qty, pl });
+        if (t.date >= dates[0]) marks.push({ i, date: t.date, code: t.code, name: t.name, side: t.side, price: t.raw?.price ?? t.price, qty: t.raw?.qty ?? t.qty, pl });
       }
       let open = 0;
       if (qty > 0) {

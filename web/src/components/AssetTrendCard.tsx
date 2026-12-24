@@ -1,9 +1,8 @@
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useMemo, useRef, useState } from 'react';
 import type { Nav } from '../App';
 import { assetTrend, cashNow, loadCash, saveCash, type CashNote, type TradeMark } from '../lib/assetTrend';
 import { useHistory, type Latest } from '../lib/data';
-import { db } from '../lib/db';
+import { useTrades } from '../lib/useHoldings';
 import { dateJa, dir, signedYen, yen } from '../lib/format';
 import { chartDays, PERIOD_LABEL, usePeriod } from '../lib/period';
 import { mdLabel, niceStep, useWidth } from './LineChart';
@@ -253,7 +252,7 @@ function MarkRow({ m, nav }: { m: TradeMark; nav: Nav }) {
 
 /** 自分の売買だけの資産の推移（個別株＋預り金）。入金や投信の積立では動かない */
 export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
-  const trades = useLiveQuery(() => db.trades.toArray(), []);
+  const trades = useTrades();
   const per = usePeriod();
   const [cash, setCash] = useState<CashNote | null>(loadCash);
   const [edit, setEdit] = useState<string | null>(null);
@@ -264,7 +263,7 @@ export function AssetTrendCard({ d, nav }: { d: Latest; nav: Nav }) {
   const [sel, setSel] = useState<string | null>(null);
   const [list, setList] = useState(false);
   const [full, setFull] = useState(false);
-  const hist = useHistory(d.asof);
+  const hist = useHistory(d.history_v ?? d.asof);
   const t = useMemo(() => (trades ? assetTrend(trades, d, hist ?? null) : null), [trades, d, hist]);
   if (!trades || !t || t.dates.length < 2) return null;
 

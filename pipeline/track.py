@@ -37,16 +37,18 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
     idx = market.index
     names = {r["code"]: r["name"] for r in rows}
     sector = {r["code"]: r["sector"] for r in rows}
-    px = analysis.align({c: s for c, s in closes.items()}, market)
+    panel = analysis.Panel.build(rows, closes, market)
+    px = {t: panel.px[t].to_numpy() for t in panel.px.columns}
+    mk = market.to_numpy()
     # その日の判定（code -> label）を日ごとに
     # 前の日の判定を次の日に渡す（入りと抜けの幅）。最初の日は前の日が無いので幅なし
     daily: list[tuple[pd.Timestamp, dict[str, str]]] = []
     strict_daily: list[set[str]] = []  # その日に厳選だった銘柄
-    for end in idx[-days:]:
-        sl_c = {t: s[s.index <= end] for t, s in closes.items()}
-        sl_v = {t: s[s.index <= end] for t, s in (volumes or {}).items()}
-        res = analysis.analyze(rows, sl_c, market[market.index <= end], sl_v,
-                               prev_labels=daily[-1][1] if daily else None)
+    for n in range(max(1, len(idx) - days + 1), len(idx) + 1):
+        end = idx[n - 1]
+        # 出来高は計算の中でその日までの営業日にそろえるので、切らずに渡してよい
+        res = analysis.analyze(rows, None, None, volumes, prev_labels=daily[-1][1] if daily else None,
+                               panel=panel.upto(n), light=True)
         daily.append((end, {st["code"]: st["signal"]["label"] for st in res["stocks"]}))
         strict_daily.append({st["code"] for st in res["stocks"] if st["signal"].get("strict")})
 
@@ -55,10 +57,10 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
     def fwd(code: str, d: pd.Timestamp, h: int) -> float | None:
         t = code + ".T"
         i = pos[d]
-        if t not in px.columns or i + h >= len(idx):
+        if t not in px or i + h >= len(idx):
             return None
-        a, b = px[t].iloc[i], px[t].iloc[i + h]
-        ma, mb = market.iloc[i], market.iloc[i + h]
+        a, b = px[t][i], px[t][i + h]
+        ma, mb = mk[i], mk[i + h]
         if pd.isna(a) or pd.isna(b):
             return None
         return float((b / a - 1) - (mb / ma - 1))
@@ -118,9 +120,9 @@ def backtest(rows: list[dict], closes: dict[str, pd.Series], market: pd.Series,
         "horizons": list(HORIZONS),
         "base": {str(h): _stats(base[h]) for h in HORIZONS},
         "signals": {k: {str(h): _stats(hits[k][h]) for h in HORIZONS} for k in GROUPS},
-        # 結果（5 日後）が出たものを新しい順に。結果待ちは件数だけ
-        "recent": sorted((e for e in events if e["fwd5"] is not None), key=lambda e: e["date"], reverse=True)[:200],
-        "pending": sum(1 for e in events if e["fwd5"] is None),
+        # 結果（10 日後。画面に出す早いほうの列）が出たものを新しい順に。結果待ちは件数だけ
+        "recent": sorted((e for e in events if e["fwd10"] is not None), key=lambda e: e["date"], reverse=True)[:200],
+        "pending": sum(1 for e in events if e["fwd10"] is None),
     }
     print(f"[track] {len(daily)} 日ぶんの判定をやり直しました（{time.time() - t0:.1f} 秒）")
     return out

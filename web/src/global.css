@@ -148,7 +148,6 @@ h1, h2 { margin: 0; }
 }
 .horizon-bar .segmented { flex: 1; max-width: 360px; }
 .horizon-bar .segmented button { flex: 1; }
-.hz-label { font-size: 0.7rem; color: var(--muted); letter-spacing: 0.08em; }
 
 /* ------------------------------------------------------------ 部品 */
 .card {
@@ -243,6 +242,9 @@ button.card:active { background: var(--surface2); }
 .row-title { font-weight: 600; font-size: 0.95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub { display: flex; gap: 6px; align-items: baseline; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .row-sub .num { color: var(--ink2); }
+/* 幅が足りないときは業種名を縮め、判定と値段は欠けさせない */
+.row-sub > * { flex: none; }
+.row-sub > span:not(.num, .badge, .pct) { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
 .row-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
 
 /* 内訳を 1 行で。● の色はチャートの線と同じ */
@@ -256,11 +258,6 @@ button.card:active { background: var(--surface2); }
 .fdot-i { background: var(--ink); }
 
 /* 下げの中身を 1 本の帯で（日経・セクター・個別の割合） */
-.mix { display: flex; height: 4px; border-radius: 2px; overflow: hidden; background: var(--neutral); margin-top: 4px; width: 100%; max-width: 180px; }
-.mix span { display: block; height: 100%; }
-.mix .m { background: var(--muted); }
-.mix .s { background: var(--s-sector); }
-.mix .i { background: var(--ink); }
 
 /* ------------------------------------------------------------ 市場 */
 .market-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -268,15 +265,6 @@ button.card:active { background: var(--surface2); }
 .kpi-label { font-size: 0.7rem; color: var(--muted); letter-spacing: 0.04em; display: flex; justify-content: space-between; }
 .kpi-val { font-size: 1.35rem; font-weight: 600; line-height: 1.25; }
 .kpi .pct { font-size: 0.85rem; font-weight: 600; }
-.spark { display: block; width: 100%; height: 34px; margin-top: 4px; }
-.spark path.l { fill: none; stroke-width: 1.5; stroke-linejoin: round; }
-.spark[data-dir='up'] path.l { stroke: var(--up); }
-.spark[data-dir='down'] path.l { stroke: var(--down); }
-.spark[data-dir='flat'] path.l { stroke: var(--muted); }
-.spark path.a { stroke: none; }
-.spark[data-dir='up'] path.a { fill: color-mix(in oklab, var(--up) 12%, transparent); }
-.spark[data-dir='down'] path.a { fill: color-mix(in oklab, var(--down) 12%, transparent); }
-.spark line { stroke: var(--line-strong); stroke-dasharray: 2 2; }
 
 .hz-strip { display: grid; grid-template-columns: repeat(6, 1fr); margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
 .hz-strip div { display: flex; flex-direction: column; align-items: center; gap: 1px; }
@@ -323,27 +311,6 @@ button.card:active { background: var(--surface2); }
 .segmented button[aria-checked='true'] { background: var(--surface); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px #0000001f, 0 0 0 1px var(--line); }
 
 /* ------------------------------------------------------------ セクター */
-.sector-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.sector-head h3 { margin: 0; font-size: 1rem; font-weight: 700; }
-.sector-sub { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
-.rel-bar { position: relative; height: 4px; background: var(--neutral); border-radius: 2px; margin: 8px 0 2px; }
-.rel-bar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line-strong); }
-.rel-bar span { position: absolute; top: 0; bottom: 0; border-radius: 2px; }
-.rel-bar span[data-dir='up'] { background: var(--up); }
-.rel-bar span[data-dir='down'] { background: var(--down); }
-.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 12px; margin-top: 10px; }
-.chip {
-  display: flex; justify-content: space-between; gap: 6px; align-items: center;
-  font-size: 0.76rem; padding: 3px 0; color: var(--ink2); border-bottom: 1px dashed var(--line);
-  white-space: nowrap; overflow: hidden;
-}
-.chip .nm { overflow: hidden; text-overflow: ellipsis; }
-.chip strong { font-family: var(--num); font-weight: 600; font-variant-numeric: tabular-nums; }
-.chip[data-dir='up'] strong { color: var(--up); }
-.chip[data-dir='down'] strong { color: var(--down); }
-.chip .sig { font-size: 0.68rem; margin-right: 2px; }
-.chip .sig-buy { color: var(--good-text); }
-.chip .sig-caution { color: var(--warn); }
 
 .table-wrap { overflow-x: auto; margin: 0 -14px; padding: 0 14px; }
 .heat-table { width: 100%; border-collapse: separate; border-spacing: 2px; font-size: 0.76rem; }
@@ -389,7 +356,6 @@ button.card:active { background: var(--surface2); }
 .stats { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 0.86rem; }
 .stats dt { color: var(--muted); }
 .stats dd { margin: 0; text-align: right; }
-.dt-note { display: block; font-size: 0.72rem; }
 
 /* ------------------------------------------------------------ チャート */
 .chart { width: 100%; margin-top: 10px; }
@@ -445,9 +411,6 @@ button.card:active { background: var(--surface2); }
 }
 .chart-win .segmented { flex: 1; }
 .chart-win .segmented button { flex: 1; }
-.sector-open { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.sector-card .chart { margin-top: 6px; }
-.sector-card .chart-readout { min-height: 0; padding: 3px 8px; }
 
 /* 保有: 平均取得単価の線 */
 .ref-line { stroke: var(--good); stroke-width: 1; stroke-dasharray: 6 3; }
@@ -467,7 +430,6 @@ button.card:active { background: var(--surface2); }
 .badge-rise { color: var(--up); background: color-mix(in oklab, var(--up) 12%, var(--surface)); }
 .count[data-kind='rise'] { background: color-mix(in oklab, var(--up) 14%, var(--surface)); color: var(--up); }
 .summary [data-kind='rise'] .v { color: var(--up); }
-.chip .sig-rise { color: var(--up); }
 .hits { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .hits span { font-size: 0.66rem; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line-strong); color: var(--ink2); white-space: nowrap; }
 .hits span.hit-main { border-color: color-mix(in oklab, var(--up) 45%, var(--line)); color: var(--up); font-weight: 600; }

@@ -145,7 +145,7 @@ export async function listBackups(token: string): Promise<DriveFile[]> {
 export async function backupNow(token: string): Promise<void> {
   const folder = await folderId(token);
   const data = await exportAll();
-  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const stamp = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 16).replace(/[-:T]/g, '');
   const boundary = 'sw' + Math.random().toString(36).slice(2);
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +

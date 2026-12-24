@@ -27,7 +27,7 @@ export default function StockChart({
   /** 分足のとき、下に「15分足・前の日の終値を 0%」を出す */
   note?: boolean;
 }) {
-  const intra = useStockIntraday(s.code, d.asof);
+  const intra = useStockIntraday(s.code, d.asof, d.generated_at);
   const sector = d.sectors.find((x) => x.name === s.sector);
   const b = per === '1' || per === '5' || per === '20' ? intra?.h[per] : undefined;
 
