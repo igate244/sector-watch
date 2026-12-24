@@ -52,7 +52,22 @@ export function cashNow(c: CashNote, trades: Trade[]): number {
   return v;
 }
 
+/** グラフの目印にする売買 1 件 */
+export interface TradeMark {
+  /** dates の何番目か（休日の記録は次の営業日、終値のまだない日は最後の日） */
+  i: number;
+  date: string;
+  code: string;
+  name: string;
+  side: 'buy' | 'sell';
+  price: number;
+  qty: number;
+  /** 売りの確定損益（買いは null） */
+  pl: number | null;
+}
+
 export interface AssetTrend {
+  marks: TradeMark[];
   dates: string[];
   /** 確定＋含みの損益（円） */
   pnl: number[];
@@ -91,6 +106,7 @@ export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
 
   const pnl = new Array<number>(n).fill(0);
   const estimated = new Set<string>();
+  const marks: TradeMark[] = [];
   let value = 0;
 
   for (const raw of groups.values()) {
@@ -136,15 +152,19 @@ export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
       // 最後の日には、それより後の約定（まだ終値のない日の売買）も入れて「いま」にそろえる
       while (p < list.length && (i === n - 1 || list[p].date <= dates[i])) {
         const t = list[p++];
+        let pl: number | null = null;
         if (t.side === 'buy') {
           avg = (avg * qty + t.price * t.qty) / (qty + t.qty);
           qty += t.qty;
         } else {
           const q = Math.min(qty, t.qty);
-          realized += (t.price - avg) * q;
+          pl = q > 0 ? (t.price - avg) * q : null;
+          realized += pl ?? 0;
           qty -= q;
           if (qty === 0) avg = 0;
         }
+        // グラフの範囲より前の売買は目印にしない
+        if (t.date >= dates[0]) marks.push({ i, date: t.date, code: t.code, name: t.name, side: t.side, price: t.price, qty: t.qty, pl });
       }
       let open = 0;
       if (qty > 0) {
@@ -160,5 +180,6 @@ export function assetTrend(trades: Trade[], d: Latest): AssetTrend | null {
   // 記録の始まりより前は 0 が続くだけなので落とす
   const first = trades.reduce((a, t) => (t.date < a ? t.date : a), last);
   const start = Math.max(0, dates.findIndex((x) => x >= first) - 1);
-  return { dates: dates.slice(start), pnl: pnl.slice(start), value, estimated: [...estimated] };
+  const shifted = marks.map((m) => ({ ...m, i: m.i - start })).sort((a, b) => a.i - b.i || a.date.localeCompare(b.date));
+  return { marks: shifted, dates: dates.slice(start), pnl: pnl.slice(start), value, estimated: [...estimated] };
 }

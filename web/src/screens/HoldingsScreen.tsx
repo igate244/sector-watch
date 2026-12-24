@@ -217,7 +217,7 @@ function HoldView({ state, nav }: { state: DataState; nav: Nav }) {
         </p>
       </Card>
 
-      {d && <AssetTrendCard d={d} />}
+      {d && <AssetTrendCard d={d} nav={nav} />}
 
       {priced.length > 0 && <Allocation rows={priced} />}
 

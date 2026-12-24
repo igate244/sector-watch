@@ -735,3 +735,22 @@ button.card:active { background: var(--surface2); }
 .cash-form label { font-size: 0.75rem; color: var(--muted); }
 .cash-form > div { display: flex; gap: 8px; margin: 4px 0; }
 .cash-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; }
+
+/* 資産推移: 売買の目印と、見る範囲の移動 */
+.scrub { margin-top: 6px; background: var(--surface2); border-radius: 8px; }
+.scrub svg { display: block; cursor: grab; }
+.scrub-line { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.scrub-win { fill: var(--accent); fill-opacity: 0.18; stroke: var(--accent); stroke-width: 1.5; }
+.scrub-cap { display: flex; justify-content: space-between; align-items: center; min-height: 32px; font-size: 0.72rem; color: var(--muted); }
+.tm-picked { padding: 2px 10px; border-radius: 8px; background: var(--surface2); }
+.tm-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+.tm-row + .tm-row { border-top: 1px solid var(--line); }
+.tm-name { flex: 1; min-width: 0; }
+.tm-toggle { display: block; width: 100%; text-align: center; min-height: 40px; }
+:root { --t-buy: #b87400; --t-sell: #7c4ddb; }
+@media (prefers-color-scheme: dark) { :root { --t-buy: #f0b429; --t-sell: #a78bfa; } }
+.tm-buy { fill: var(--t-buy); color: var(--t-buy); }
+.tm-sell { fill: var(--t-sell); color: var(--t-sell); }
+.tm path, .tm-tag path { stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.tm-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 0.74rem; font-weight: 700; }
+.tm-key { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font-size: 0.7rem; color: var(--muted); }
