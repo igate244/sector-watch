@@ -735,3 +735,29 @@ button.card:active { background: var(--surface2); }
 .cash-form label { font-size: 0.75rem; color: var(--muted); }
 .cash-form > div { display: flex; gap: 8px; margin: 4px 0; }
 .cash-form input { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: var(--surface2); border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 10px; }
+
+/* 資産推移: 売買の目印と、見る範囲の移動 */
+.tm circle { stroke-width: 1.5; }
+.tm text { font-size: 9px; font-weight: 800; pointer-events: none; }
+.tm-buy circle { fill: var(--s-sector); stroke: var(--surface); }
+.tm-buy text { fill: #fff; }
+.tm-sell circle { fill: var(--surface); stroke: var(--s-sector); }
+.tm-sell text { fill: var(--s-sector); }
+.tm[data-on] circle { stroke: var(--ink); stroke-width: 2; }
+.scrub { margin-top: 6px; background: var(--surface2); border-radius: 8px; }
+.scrub svg { display: block; cursor: grab; }
+.scrub-line { fill: none; stroke: var(--muted); stroke-width: 1.2; }
+.scrub-win { fill: var(--accent); fill-opacity: 0.18; stroke: var(--accent); stroke-width: 1.5; }
+.scrub-cap { display: flex; justify-content: space-between; align-items: center; min-height: 32px; font-size: 0.72rem; color: var(--muted); }
+.tm-picked { padding: 2px 10px; border-radius: 8px; background: var(--surface2); }
+.tm-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: none; color: inherit; font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
+.tm-row + .tm-row { border-top: 1px solid var(--line); }
+.tm-name { flex: 1; min-width: 0; }
+.tm-tag { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--s-sector); display: grid; place-items: center; font-size: 0.66rem; font-weight: 800; }
+.tm-tag-buy { background: var(--s-sector); color: #fff; }
+.tm-tag-sell { color: var(--s-sector); }
+.tm-toggle { display: block; width: 100%; text-align: center; min-height: 40px; }
+.tm-key { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 2px 0; font-size: 0.7rem; color: var(--muted); }
+.tm-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--s-sector); }
+.tm-dot-buy { background: var(--s-sector); }
+.tm-dot-sell { margin-left: 8px; }
