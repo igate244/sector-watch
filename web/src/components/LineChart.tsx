@@ -34,7 +34,7 @@ interface Props {
 
 const PAD = { top: 24, right: 64, bottom: 22, left: 40 };
 
-function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
   const ref = useRef<T>(null);
   const [w, setW] = useState(320);
   useEffect(() => {
@@ -46,7 +46,7 @@ function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] 
   return [ref, w];
 }
 
-function niceStep(span: number): number {
+export function niceStep(span: number): number {
   const raw = span / 4;
   const p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw;
@@ -231,6 +231,6 @@ export default function LineChart({ dates, series, days, height = 220, refLine, 
 
 const ORDER: Record<SeriesKind, number> = { market: 0, sector: 1, main: 2 };
 
-function mdLabel(s: string): string {
+export function mdLabel(s: string): string {
   return `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}`;
 }
