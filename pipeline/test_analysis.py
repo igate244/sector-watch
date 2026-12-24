@@ -172,6 +172,19 @@ def test_benchmark():
     assert name == "n225" and b is n and len(notes) == 1
 
 
+def test_history_reuse():
+    """長い履歴は週 1 回・銘柄追加・分割のときだけ取り直す"""
+    import pandas as pd
+    from . import run
+    h = {"asof": "2026-12-24", "codes": ["1111"], "dates": ["2026-12-22", "2026-12-23"], "close": {"1111": [990.0, 1000.0]}}
+    c = lambda v: {"1111.T": pd.Series([v], index=[pd.Timestamp("2026-12-23")])}  # noqa: E731
+    assert run.history_stale(h, ["1111"], "2026-12-25", c(995.0)) is None
+    assert run.history_stale(None, ["1111"], "2026-12-25", c(995.0))
+    assert run.history_stale(h, ["1111"], "2026-12-31", c(995.0))
+    assert run.history_stale(h, ["1111", "2222"], "2026-12-25", c(995.0))
+    assert run.history_stale(h, ["1111"], "2026-12-25", c(500.0))
+
+
 if __name__ == "__main__":
     main()
     test_earnings_estimate_not_promoted()
@@ -186,3 +199,5 @@ if __name__ == "__main__":
     print("判定の履歴: OK")
     test_benchmark()
     print("物差し（TOPIX）: OK")
+    test_history_reuse()
+    print("長い履歴の使い回し: OK")

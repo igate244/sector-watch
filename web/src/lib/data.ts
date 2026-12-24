@@ -244,6 +244,29 @@ export function useStockIntraday(code: string, asof: string | undefined): StockI
   return v;
 }
 
+/** 2024 年からの長い日足（保有タブの資産推移だけが読む）。配当の調整をしない実際の値段 */
+export interface History {
+  asof: string;
+  dates: string[];
+  close: Record<string, (number | null)[]>;
+}
+
+/** undefined は読み込み中、null は取れなかった */
+export function useHistory(asof: string): History | null | undefined {
+  const [v, setV] = useState<History | null | undefined>(undefined);
+  useEffect(() => {
+    let alive = true;
+    fetch(url(`history.json?asof=${asof}`))
+      .then((r) => (r.ok ? (r.json() as Promise<History>) : null))
+      .then((j) => alive && setV(j))
+      .catch(() => alive && setV(null));
+    return () => {
+      alive = false;
+    };
+  }, [asof]);
+  return v;
+}
+
 /* ------------------------------------------------------------------ 判定の成績表（成績タブを開いたときだけ読む） */
 
 export interface TrackStat {

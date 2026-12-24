@@ -754,3 +754,5 @@ button.card:active { background: var(--surface2); }
 .tm path, .tm-tag path { stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
 .tm-tag { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 0.74rem; font-weight: 700; }
 .tm-key { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; font-size: 0.7rem; color: var(--muted); }
+.scrub svg:focus { outline: none; }
+.scrub svg:focus-visible .scrub-win { stroke-width: 2.5; }
