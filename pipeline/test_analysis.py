@@ -250,6 +250,21 @@ def test_streak():
     assert history.streak("", "1", "caution", "2026-12-24", days) is None
 
 
+def test_phase():
+    """相場の段階: 初めて届いたときだけ合図を出し、戻り途中は出さない"""
+    def at(*ends):
+        v = [100.0] * 80
+        for e in ends:
+            v += list(np.linspace(v[-1], e, 12)[1:])
+        p = analysis.market_phase(pd.Series(v, index=pd.bdate_range("2025-01-01", periods=len(v))))
+        return p["key"]
+    assert [at(x) for x in (100, 92, 88, 84, 74)] == ["calm", "calm", "watch", "shock", "deep"]
+    assert at(78, 84.4) == "back" and at(84, 86) == "shock"
+    assert at(78, 84.4, 80) == "back" and at(78, 84.4, 77) == "shock", "戻り途中は、底を更新するまで続く"
+    assert at(78, 99) == "calm" and at(78, 99, 84) == "shock", "高値近くまで戻ったら、次の下げは新しい回"
+    assert analysis.market_phase(pd.Series(dtype=float)) is None
+
+
 def test_live():
     """本物の記録: 新しく出た日だけを数え、TOPIX との差を測る"""
     from . import history, live
@@ -346,6 +361,8 @@ if __name__ == "__main__":
     print("ニュース確認の順番: OK")
     test_streak()
     print("要注意の日数: OK")
+    test_phase()
+    print("相場の段階: OK")
     test_live()
     print("本物の記録の成績: OK")
     test_splits()

@@ -156,6 +156,8 @@ function MarketChart({ d, h }: { d: Latest; h: Period }) {
 }
 
 /** 保有株。動きの大きい順に 5 つまで、1 行ずつ詰めて */
+const ORDER = ['review', 'warn', 'wait', 'ok'];
+
 function HeldToday({ d, stocks, h, nav }: { d: Latest; stocks: Stock[]; h: Period; nav: Nav }) {
   const [all, setAll] = useState(false);
   const pos = usePositions();
@@ -164,9 +166,9 @@ function HeldToday({ d, stocks, h, nav }: { d: Latest; stocks: Stock[]; h: Perio
   const avgOf = new Map((pos ?? []).filter((p) => p.qty > 0).map((p) => [p.code, p]));
   const checks = stocks.flatMap((s) => {
     const p = avgOf.get(s.code);
-    return p ? [{ s, p, c: holdCheck(s, p.avg, d, stopOf(stops, s.code)) }] : [];
+    return p ? [{ s, p, c: holdCheck(s, p.avg, p.firstBuy, d, stopOf(stops, s.code)) }] : [];
   });
-  const alerts = checks.filter((x) => x.c.level !== 'ok').sort((a, b) => (a.c.level === 'review' ? -1 : 1) - (b.c.level === 'review' ? -1 : 1));
+  const alerts = checks.filter((x) => x.c.level !== 'ok').sort((a, b) => ORDER.indexOf(a.c.level) - ORDER.indexOf(b.c.level));
   const list = [...stocks].sort((a, b) => Math.abs(retOf(b, h) ?? 0) - Math.abs(retOf(a, h) ?? 0));
   return (
     <Card title={<>保有株 <Count n={stocks.length} /></>} action={<span className="note" style={{ margin: 0 }}>動きの大きい順</span>}>

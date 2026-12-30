@@ -45,6 +45,16 @@ export function Loading({ state }: { state: DataState }) {
   return <p className="empty">読み込み中…</p>;
 }
 
+/** 厳選の印。市場が下げていないのに業種だけで下げたものは成績が悪かったので、薄くして分ける */
+function StrictTag({ s }: { s: Stock }) {
+  const sectorOnly = (s.dec['20']?.m ?? -1) > -0.01;
+  return (
+    <span className="strict-tag" data-weak={sectorOnly}>
+      {sectorOnly ? '厳選・業種安' : '厳選'}
+    </span>
+  );
+}
+
 export function StockRow({
   s,
   p,
@@ -80,9 +90,9 @@ export function StockRow({
       <span className="row-main">
         <span className="row-title">
           {rank != null && <span className="rank">{rank}</span>}
-          {s.name}
+          <span className="row-name">{s.name}</span>
           {pinned && <span className="pin-tag" aria-label="ピン留め">★</span>}
-          {s.signal.strict && <span className="strict-tag">厳選</span>}
+          {s.signal.strict && <StrictTag s={s} />}
           {held && <span className="held-tag">保有</span>}
           <EarningsSoon s={s} held={held || mine} />
         </span>

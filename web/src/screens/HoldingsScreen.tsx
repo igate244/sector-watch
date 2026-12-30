@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { HoldChip } from '../components/HoldChip';
-import { holdCheck } from '../lib/holdCheck';
+import { FINAL_STOP, holdCheck } from '../lib/holdCheck';
 import { earningsAhead } from '../lib/earnings';
 import { setStop, stopOf, useStops } from '../lib/stops';
 import { EarningsNote } from '../components/EarningsNote';
@@ -271,7 +271,7 @@ function HoldView({ state, nav }: { state: DataState; nav: Nav }) {
               >
                 ✦ 保有 {priced.length} 銘柄をまとめて AI に聞く
               </button>
-              <p className="note">✓ 大丈夫・⚠ 注意（この銘柄だけの下げ）・✋ 見直し（取得から −10% 超。銘柄を押すと変えられます）はアプリの数字での目安。押すと質問をコピーして Gemini を開きます。</p>
+              <p className="note">✓ 大丈夫・⚠ 注意（この銘柄だけの下げ）・⏸ 待つ（市場全体のせいで −10% 超）・✋ 見直し（それ以外で −10% 超。銘柄を押すと変えられます）はアプリの数字での目安。押すと質問をコピーして Gemini を開きます。</p>
             </>
           )}
         </Card>
@@ -344,7 +344,7 @@ function HoldingRow({
   const { p, s } = r;
   const per = usePeriod();
   const stop = stopOf(useStops(), s.code);
-  const hc = holdCheck(s, p.avg, d, stop);
+  const hc = holdCheck(s, p.avg, p.firstBuy, d, stop);
   const ahead = earningsAhead(s, true);
   return (
     <div className="hrow" data-open={open}>
@@ -387,7 +387,7 @@ function HoldingRow({
             {hc.gemini && <span className="muted">（夜の Gemini の見立て: {hc.gemini}）</span>}
           </p>
           {ahead && <EarningsNote e={ahead} />}
-          <StopPicker code={s.code} avg={p.avg} stop={stop} />
+          <StopPicker code={s.code} avg={p.avg} stop={stop} line={hc.level === 'wait' ? FINAL_STOP : stop} />
           <button
             type="button"
             className="btn ask-pro hold-ask"
@@ -420,12 +420,12 @@ const STOPS: [string, string][] = [
 ];
 
 /** 見直しライン（取得単価から何 % 下げたら ✋ を出すか）を銘柄ごとに選ぶ */
-function StopPicker({ code, avg, stop }: { code: string; avg: number; stop: number | null }) {
+function StopPicker({ code, avg, stop, line }: { code: string; avg: number; stop: number | null; line: number | null }) {
   return (
     <div className="stop-pick">
       <div className="stop-head">
         <span>見直しライン</span>
-        <span className="muted num">{stop == null ? '✋ は出しません' : `¥${yen(avg * (1 + stop), 0)} を割ったら ✋`}</span>
+        <span className="muted num">{line == null ? '✋ は出しません' : `¥${yen(avg * (1 + line), 0)} を割ったら ✋`}</span>
       </div>
       <Segmented label="見直しライン" value={stop == null ? 'none' : String(stop)} onChange={(v) => void setStop(code, v === 'none' ? null : Number(v))} options={STOPS} />
     </div>

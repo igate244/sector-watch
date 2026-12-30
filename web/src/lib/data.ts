@@ -110,12 +110,19 @@ export interface MarketEvent {
   code?: string;
 }
 
+/** 相場の段階（日経平均の 1 年高値からの下げ）。dd は今、low はこの回のいちばん深いところ */
+export interface MarketPhase {
+  key: 'calm' | 'watch' | 'shock' | 'deep' | 'back';
+  dd: number;
+  low: number;
+}
+
 export interface Latest {
   generated_at: string;
   asof: string;
   dates: string[];
   /** bench＝要因分解・判定の物差し（topix。TOPIX が取れなかった日だけ n225） */
-  market: { n225: MarketBlock; topix: MarketBlock | null; intraday?: Partial<Record<Horizon, Intraday>>; bench?: 'topix' | 'n225' };
+  market: { n225: MarketBlock; topix: MarketBlock | null; intraday?: Partial<Record<Horizon, Intraday>>; bench?: 'topix' | 'n225'; phase?: MarketPhase | null };
   events?: MarketEvent[];
   /** 株式分割（分割前の売買の記録を直すのに使う） */
   splits?: Splits;

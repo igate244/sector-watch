@@ -747,3 +747,14 @@ button.todo-row { cursor: pointer; }
 .todo-more { display: flex; flex-direction: column; padding: 0 0 6px 3.7em; }
 .todo-more button { display: flex; justify-content: space-between; gap: 8px; min-height: 40px; align-items: center; border: 0; background: none; color: var(--ink); font: inherit; font-size: 0.8rem; text-align: left; cursor: pointer; }
 .todo-more .muted { flex: none; font-size: 0.72rem; }
+
+/* 業種だけの下げの厳選・全体のせいの下げ */
+.strict-tag[data-weak='true'] { color: var(--muted); background: none; border: 1px solid var(--line); }
+.hold-chip.hold-wait { color: var(--ink2); background: color-mix(in oklab, var(--muted) 16%, var(--surface)); }
+/* 長い社名は縮め、厳選・保有などの印は必ず見せる */
+.row-title:has(> .row-name) { display: flex; align-items: center; }
+.row-title > * { flex: none; }
+.row-title > .row-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; }
+/* 成績の一覧: 長い社名は折り返して、判定の印が欠けないように */
+.tr-recent .tr-rrow:not(.tr-head) .tr-name { display: block; white-space: normal; overflow: visible; min-width: 0; line-height: 1.6; }
+.tr-recent .tr-name > .badge, .tr-recent .tr-name > .strict-tag { display: inline-flex; margin-left: 4px; white-space: nowrap; }
