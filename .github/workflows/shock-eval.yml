@@ -1,0 +1,18 @@
+# 一時的な検証（ショック後の回復）。株価を取って成果物に残すだけ。公開・コミット・Gemini はしない
+name: shock-eval
+on:
+  push:
+    branches: [shock-eval]
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q -r requirements.txt && python shock_fetch.py
+      - uses: actions/upload-artifact@v4
+        with: { name: px, path: px.pkl.gz, retention-days: 3 }
