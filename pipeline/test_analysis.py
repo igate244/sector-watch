@@ -250,6 +250,36 @@ def test_streak():
     assert history.streak("", "1", "caution", "2026-12-24", days) is None
 
 
+def test_lab():
+    """検証ページの本命: 新しく出た日だけ数え、翌日の寄りで買い、平均・TOPIX と比べる"""
+    from . import lab
+    ix = pd.bdate_range("2027-01-04", periods=90)
+    d = [f"{x:%Y-%m-%d}" for x in ix]
+    flat = pd.Series(100.0, index=ix)
+    up = pd.Series([100 + i for i in range(90)], index=ix, dtype=float)
+    st = lambda c: {"code": c, "name": c, "sector": "x", "last": 1, "signal": {"honmei": True},  # noqa: E731
+                    "dec": {"20": {"r": -.12, "m": -.05, "i": -.01}, "5": {"r": -.04}}}
+    text = ""
+    for k, codes in ((0, "1"), (1, "12"), (40, "2")):
+        text = lab.merge(text, d[k], lab.rows(d[k], [st(c) for c in codes], d[k - 1] if k else None, text))
+    assert lab.merge(text, d[40], lab.rows(d[40], [st("2")], d[39], text)) == text, "同じ日をもう一度書いても増えない"
+    assert lab.span(text) == (d[0], {"1", "2"}) and lab.span("") == (None, set())
+    gap = {t: pd.Series(1.0, index=ix) for t in ("1.T", "2.T", "1306.T")}
+    gap["1.T"] = pd.Series(0.5, index=ix)
+    r = lab.outcomes(text, {"1.T": up, "2.T": flat}, gap, flat, "1306.T", ["1", "2"])
+    s = r["signals"]
+    assert [(x["date"], x["code"], x["ev"]) for x in s] == [(d[0], "1", 0), (d[1], "2", 0), (d[40], "2", 1)]
+    assert abs(s[0]["r"]["10"] - (110 / 50.5 - 1)) < 1e-4 and abs(s[0]["avg"]["10"] - s[0]["r"]["10"] / 2) < 1e-4
+    assert s[0]["topix"]["10"] == 0 and "60" not in s[2]["r"] and s[2]["held"] == 49 and "now" in s[2]["r"]
+    e = r["events"]
+    assert [x["n"] for x in e] == [2, 1] and e[1]["plan"] == 0 and e[0]["plan_topix"] == 0 and e[0]["plan"] > 0
+    assert lab.outcomes("", {}, {}, flat, "1306.T", [])["signals"] == []
+    # 今日出たばかり（翌日の寄りがまだない）
+    t2 = lab.merge("", d[89], lab.rows(d[89], [st("1")], d[88], ""))
+    z = lab.outcomes(t2, {"1.T": up}, gap, flat, "1306.T", ["1"])["signals"][0]
+    assert z["r"] == {} and z["held"] == 0
+
+
 def test_phase():
     """相場の段階: 初めて届いたときだけ合図を出し、戻り途中は出さない"""
     def at(*ends):
@@ -361,6 +391,8 @@ if __name__ == "__main__":
     print("ニュース確認の順番: OK")
     test_streak()
     print("要注意の日数: OK")
+    test_lab()
+    print("検証ページの本命: OK")
     test_phase()
     print("相場の段階: OK")
     test_live()

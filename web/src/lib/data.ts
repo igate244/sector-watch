@@ -62,6 +62,8 @@ export interface Stock {
     reason: string;
     /** 買い候補のうち厳選（10 日向け: 20 日 −10% 以下かつ直近 5 日 −3% 以下） */
     strict?: boolean;
+    /** 検証ページの本命 */
+    honmei?: boolean;
     /** 今の判定が始まった日（YYYY-MM-DD）と何日目か。capped はさかのぼれる限界（約半年）より前から */
     since?: string;
     days?: number;
@@ -119,6 +121,8 @@ export interface MarketPhase {
 
 export interface Latest {
   generated_at: string;
+  /** Gemini でニュースを確認した日 */
+  news_asof?: string | null;
   asof: string;
   dates: string[];
   /** bench＝要因分解・判定の物差し（topix。TOPIX が取れなかった日だけ n225） */
@@ -330,6 +334,26 @@ export function useTrack(made: string | undefined): Track | null | 'error' {
     };
   }, [made]);
   return v;
+}
+
+/** 検証ページの本命（条件は固定）。r＝株価、avg＝同じ日に買った監視銘柄の平均、topix＝TOPIX。now は今のところ */
+export interface LabSignal {
+  date: string;
+  code: string;
+  name: string;
+  sector: string;
+  /** 何回目の急落か */
+  ev: number;
+  held: number;
+  r: Partial<Record<'10' | '20' | '60' | 'now', number>>;
+  avg: Partial<Record<'10' | '20' | '60' | 'now', number>>;
+  topix: Partial<Record<'10' | '20' | '60' | 'now', number>>;
+}
+export interface Lab {
+  rule: string;
+  signals: LabSignal[];
+  /** plan＝3 回に分けて買った場合（20 営業日ずつ） */
+  events: { from: string; to: string; n: number; plan?: number | null; plan_topix?: number | null }[];
 }
 
 export type PickView = '買い' | '様子見' | '見送り';

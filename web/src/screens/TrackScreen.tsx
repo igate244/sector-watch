@@ -16,6 +16,7 @@ const ROWS: ['buy' | 'strict' | 'rise' | 'caution' | 'watch', string][] = [
 /** 成績: 過去の毎日に今の判定をやり直し、判定が出た日から 5・10・20 日後に TOPIX より上がったかを数える */
 export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav }) {
   const d = state.data;
+  const honmei = d?.stocks.filter((s) => s.signal.honmei).length ?? 0;
   const t = useTrack(d?.generated_at);
   const [h, setH] = useState<'5' | '10' | '20'>('10');
   const [all, setAll] = useState(false);
@@ -26,6 +27,17 @@ export default function TrackScreen({ state, nav }: { state: DataState; nav: Nav
       <TopBar title="成績" right={<SettingsButton nav={nav} />} />
       <Freshness state={state} />
       <Loading state={state} />
+      {d && (
+        <button type="button" className="card lab-link" onClick={() => nav.open({ kind: 'lab' })}>
+          <span>
+            <strong>検証</strong>
+            <span className="muted small">
+              {honmei ? `今日の本命 ${honmei} 銘柄` : '今日の本命はなし'}
+            </span>
+          </span>
+          <span className="todo-go" aria-hidden>›</span>
+        </button>
+      )}
       {t === 'error' && (
         <Card>
           <Empty>成績表はまだできていません（次の計算から作られます）</Empty>
