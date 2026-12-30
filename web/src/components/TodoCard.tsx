@@ -43,6 +43,7 @@ export function TodoCard({ d, nav }: { d: Latest; nav: Nav }) {
   const top = d.picks?.asof === d.asof ? d.picks.top3.map((t) => t.code) : [];
   const rank = (s: Stock) => (top.includes(s.code) ? top.indexOf(s.code) : 9);
   const buys = d.stocks.filter((s) => s.signal.label === 'buy');
+  const honmei = d.stocks.filter((s) => s.signal.honmei);
   const fresh = buys.filter((s) => s.signal.days === 1).sort((a, b) => rank(a) - rank(b) || (a.z20 ?? 0) - (b.z20 ?? 0));
   const review = held.filter((x) => x.c.level === 'review').map((x) => x.s);
   const wait = held.filter((x) => x.c.level === 'wait').length;
@@ -81,6 +82,9 @@ export function TodoCard({ d, nav }: { d: Latest; nav: Nav }) {
               </>
             }
           />
+        )}
+        {honmei.length > 0 && (
+          <Row k="検証" on onClick={() => nav.open({ kind: 'lab' })} text={<><b>本命 {honmei.length}</b>　{names(honmei, 1)}</>} />
         )}
         <Row
           k="買い"

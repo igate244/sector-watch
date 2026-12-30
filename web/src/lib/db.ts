@@ -42,10 +42,22 @@ export interface StopRule {
   at: number;
 }
 
+/** 検証ページの本命を、自分が選んだか見送ったか。端末内だけ */
+export interface LabPick {
+  /** 日付|コード */
+  id: string;
+  date: string;
+  code: string;
+  pick: 'yes' | 'no';
+  why: string;
+  at: number;
+}
+
 class SectorWatchDB extends Dexie {
   trades!: Table<Trade, string>;
   pins!: Table<Pin, string>;
   stops!: Table<StopRule, string>;
+  labPicks!: Table<LabPick, string>;
 
   constructor() {
     super('sector-watch');
@@ -60,6 +72,12 @@ class SectorWatchDB extends Dexie {
       trades: 'id, date, code, &key',
       pins: 'code, at',
       stops: 'code',
+    });
+    this.version(4).stores({
+      trades: 'id, date, code, &key',
+      pins: 'code, at',
+      stops: 'code',
+      labPicks: 'id, date',
     });
   }
 }
@@ -86,10 +104,12 @@ export interface Backup {
   /** 見直しラインと預り金（v0.32 から） */
   stops?: StopRule[];
   cash?: { amount: number; at: number } | null;
+  /** 検証ページの自分の判断（v0.34 から） */
+  labPicks?: LabPick[];
 }
 
 export async function exportAll(): Promise<Backup> {
-  return { app: 'sector-watch', version: 1, exportedAt: new Date().toISOString(), trades: await db.trades.toArray(), pins: await db.pins.toArray(), stops: await db.stops.toArray() };
+  return { app: 'sector-watch', version: 1, exportedAt: new Date().toISOString(), trades: await db.trades.toArray(), pins: await db.pins.toArray(), stops: await db.stops.toArray(), labPicks: await db.labPicks.toArray() };
 }
 
 /** 復元。mode='merge' は足りないものだけ足す。'replace' は全部入れ替える */
@@ -99,7 +119,7 @@ export async function importAll(data: unknown, mode: 'merge' | 'replace'): Promi
   const trades = b.trades;
   const pins = Array.isArray(b.pins) ? b.pins : null;
   const stops = Array.isArray(b.stops) ? b.stops : null;
-  return db.transaction('rw', db.trades, db.pins, db.stops, async () => {
+  return db.transaction('rw', db.trades, db.pins, db.stops, db.labPicks, async () => {
     // ピンは同じ銘柄なら上書き（入れ替えのときも、ピンのないバックアップなら今のピンは残す）
     if (pins) {
       if (mode === 'replace') await db.pins.clear();
@@ -108,6 +128,10 @@ export async function importAll(data: unknown, mode: 'merge' | 'replace'): Promi
     if (stops) {
       if (mode === 'replace') await db.stops.clear();
       await db.stops.bulkPut(stops);
+    }
+    if (Array.isArray(b.labPicks)) {
+      if (mode === 'replace') await db.labPicks.clear();
+      await db.labPicks.bulkPut(b.labPicks);
     }
     if (mode === 'replace') {
       await db.trades.clear();

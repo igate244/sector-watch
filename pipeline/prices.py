@@ -92,10 +92,12 @@ def merge_splits(prev: dict[str, list], got: dict[str, list], since: str) -> dic
 def download_closes(tickers: list[str], period: str = "2y",
                     volumes: dict[str, pd.Series] | None = None,
                     start: str | None = None, adjust: bool = True,
-                    splits: dict[str, list] | None = None) -> dict[str, pd.Series]:
+                    splits: dict[str, list] | None = None,
+                    gaps: dict[str, pd.Series] | None = None) -> dict[str, pd.Series]:
     """終値（分割・配当調整済み）をまとめて取る。取れなかった銘柄は 1 回だけ取り直す。
     volumes に dict を渡すと、出来高もそこに入れる（初動の判定に使う）。
     splits に dict を渡すと、株式分割（日付と倍率）もそこに入れる（保有の株数・取得単価を直すため）。
+    gaps に dict を渡すと、寄り付き ÷ 終値（同じ日）もそこに入れる（翌朝の寄りで買った場合の計算に使う）。
     start を渡すと period の代わりにその日から。adjust=False なら配当の調整をしない（分割だけ反映した実際の値段）。"""
     span = {"start": start} if start else {"period": period}
     result: dict[str, pd.Series] = {}
@@ -132,7 +134,13 @@ def download_closes(tickers: list[str], period: str = "2y",
         if splits is not None and isinstance(raw.columns, pd.MultiIndex) and "Stock Splits" in lv0:
             for t, col in raw["Stock Splits"].items():
                 splits[str(t)] = split_list(col)
+        opens = raw["Open"] if gaps is not None and isinstance(raw.columns, pd.MultiIndex) and "Open" in lv0 else None
         for t in closes.columns:
+            if opens is not None and t in opens.columns:
+                g = (opens[t].where(opens[t] > 0) / closes[t].where(closes[t] > 0)).dropna()
+                gi = pd.to_datetime(g.index)
+                g.index = (gi.tz_localize(None) if gi.tz is not None else gi).normalize()
+                gaps[str(t)] = g.astype(float)
             s = closes[t].dropna()
             s = s[s > 0]
             # TOPIX の ETF は物差しに 1 年以上の値が要るので、分割は切り捨てずにつなぐ

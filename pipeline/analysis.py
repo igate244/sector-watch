@@ -34,6 +34,7 @@ CAUTION_EXIT = -0.045       # 要注意を続ける: 個別要因がこれ以下
 # 厳選（1〜2 週間で手放す前提の 10 日向け）。買い候補のうち、深く下げて直近 5 日もまだ下げているもの。
 # 約 4 年（2022-12〜2026-12）のやり直しで 10 日後 TOPIX 比 +1.19%・勝率 56%（買い候補全体は +0.18%）
 STRICT_R20 = -0.10          # 厳選: 20 日の下げがこれ以下
+HONMEI_M20 = -0.03          # 検証ページの本命: 厳選のうち、市場の分がこれ以下（2026-12-31 に固定。動かさない）
 STRICT_R5 = -0.03           # 厳選: 直近 5 日の下げがこれ以下（まだ下げている）
 
 # 相場の段階（日経平均の 1 年高値からの下げ）。1965〜2026 年の検証は docs/DESIGN.md の「相場の段階」を参照
@@ -308,7 +309,8 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series] | None, market: pd.S
             "code": w["code"], "name": w["name"], "sector": w["sector"], "memo": w["memo"],
             "last": _f(last, 2), "asof": px.index[np.flatnonzero(ok)[-1]].strftime("%Y-%m-%d"),
             "dec": dec, "beta": _f(b, 2), "dd60": _f(dd60), "pos1y": _f(pos1y, 3), "z20": _f(z20, 2),
-            "signal": {"label": label, "reason": reason, **({"strict": True} if strict else {})},
+            "signal": {"label": label, "reason": reason, **({"strict": True} if strict else {}),
+                       **({"honmei": True} if strict and dec["20"]["m"] <= HONMEI_M20 else {})},
             "rise": rise,
             "series": [] if light else [_f(x, 2) for x in v[-250:]],
         })

@@ -29,11 +29,12 @@ function loadSaved(): Saved | null {
   }
 }
 
-/** 失うと困るもの（売買の記録と見直しライン）の中身の印 */
-function signature(b: Pick<Backup, 'trades' | 'stops'>): string {
+/** 失うと困るもの（売買の記録・見直しライン・検証の判断）の中身の印 */
+function signature(b: Pick<Backup, 'trades' | 'stops' | 'labPicks'>): string {
   const text = [
     ...b.trades.map((t) => [t.id, t.date, t.code, t.name, t.side, t.price, t.qty, t.account, t.memo].join('|')).sort(),
     ...(b.stops ?? []).map((s) => `${s.code}=${s.pct}`).sort(),
+    ...(b.labPicks ?? []).map((p) => `${p.id}=${p.pick}|${p.why}`).sort(),
   ].join('\n');
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
@@ -100,8 +101,8 @@ export async function saveToDrive(interactive: boolean): Promise<boolean> {
 /** 外に残していない記録があるか。at は最後に保存した時刻 */
 export function useBackupState(): { dirty: boolean; at: number | null; sig: string } | undefined {
   const now = useLiveQuery(async () => {
-    const [trades, stops] = await Promise.all([db.trades.toArray(), db.stops.toArray()]);
-    return { n: trades.length, sig: signature({ trades, stops }) };
+    const [trades, stops, labPicks] = await Promise.all([db.trades.toArray(), db.stops.toArray(), db.labPicks.toArray()]);
+    return { n: trades.length + labPicks.length, sig: signature({ trades, stops, labPicks }) };
   }, []);
   const [saved, setSaved] = useState(loadSaved);
   useEffect(() => {
@@ -126,6 +127,6 @@ export function useAutoBackup(): void {
   }, [dirty, sig]);
   useEffect(() => {
     // 空き容量が減ったときに、ブラウザが記録を勝手に消さないよう頼む（確認画面は出ない）
-    if (sig && !sig.startsWith('0-')) void navigator.storage?.persist?.().catch(() => false);
+    if (sig) void navigator.storage?.persist?.().catch(() => false);
   }, [sig]);
 }

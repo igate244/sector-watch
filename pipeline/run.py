@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 import requests
 
-from . import analysis, events, history, live, news, picks, prices, track, watchlist
+from . import analysis, events, history, lab, live, news, picks, prices, track, watchlist
 
 ORDER = {"buy": 0, "caution": 1, "rise": 2, "watch": 3, "none": 4}
 
@@ -253,7 +253,8 @@ def main() -> None:
     tickers = [r["code"] + ".T" for r in rows] + [prices.N225, prices.TOPIX_ETF]
     volumes: dict = {}
     split_raw: dict[str, list] = {}
-    closes = prices.download_closes(tickers, volumes=volumes, splits=split_raw)
+    gaps: dict = {}
+    closes = prices.download_closes(tickers, volumes=volumes, splits=split_raw, gaps=gaps)
     if prices.N225 not in closes:
         raise SystemExit("日経平均が取れなかったので中止します")
     # 場中（大引け 15:30 の少し後まで）に動いたときは、今日の途中の値を「終値」として出さないように今日の分を外す
@@ -455,6 +456,32 @@ def main() -> None:
             history.save(history.rows(asof, res["stocks"], pk, bench_name))
         except Exception as exc:  # noqa: BLE001
             print(f"[history] 失敗: {exc}")
+        try:
+            lab.save(asof, res["stocks"], f"{idx[-2]:%Y-%m-%d}")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[lab] 記録に失敗: {exc}")
+    try:
+        ltext = lab.PATH.read_text(encoding="utf-8") if lab.PATH.exists() else ""
+        # 前場の途中の値では成績を付けない
+        lm = bench[bench.index < market.index[-1]] if session == "midday" else bench
+        lc, lg = closes, gaps
+        first, used = lab.span(ltext)
+        if first and first < f"{lm.index[0]:%Y-%m-%d}":
+            # 記録が手元の 2 年ぶんより古くなったら、最初の記録の日から取り直す
+            lg = {}
+            lc = prices.download_closes(sorted({*closes, *(c + ".T" for c in used), prices.TOPIX_ETF}), start=first, gaps=lg)
+            longer = lc.pop(prices.TOPIX_ETF, None)
+            if longer is not None:
+                lm = longer[longer.index <= lm.index[-1]]
+        else:
+            gone = [c + ".T" for c in sorted(used) if c + ".T" not in closes]  # リストから外した銘柄
+            if gone:
+                lc = {**closes, **prices.download_closes(gone, gaps=lg)}
+        lo = lab.outcomes(ltext, lc, lg, lm, prices.TOPIX_ETF, [r["code"] for r in rows])
+        (out / "lab.json").write_text(json.dumps(lo, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"[lab] 記録した本命 {len(lo['signals'])} / 急落 {len(lo['events'])} 回")
+    except Exception as exc:  # noqa: BLE001
+        print(f"[lab] 失敗: {exc}")
     (out / "latest.json").write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     write_stock_intraday(out, rows, intra_raw, asof)
     if tr:

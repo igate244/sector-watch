@@ -12,6 +12,7 @@ import HoldingsScreen from './screens/HoldingsScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import SignalsScreen from './screens/SignalsScreen';
 import TrackScreen from './screens/TrackScreen';
+import LabScreen from './screens/LabScreen';
 import TradesSheet from './screens/TradesSheet';
 
 type Tab = 'today' | 'signals' | 'sectors' | 'holdings' | 'track';
@@ -22,7 +23,8 @@ export type Overlay =
   | { kind: 'sector'; name: string }
   | { kind: 'stock'; code: string }
   | { kind: 'trades'; code: string; name: string; addNew?: boolean }
-  | { kind: 'settings' };
+  | { kind: 'settings' }
+  | { kind: 'lab' };
 
 export interface Nav {
   open: (o: Overlay) => void;
@@ -160,6 +162,7 @@ export default function App() {
   else if (top?.kind === 'trades')
     body = <TradesSheet code={top.code} name={top.name} addNew={top.addNew} state={state} nav={nav} />;
   else if (top?.kind === 'settings') body = <SettingsScreen state={state} nav={nav} />;
+  else if (top?.kind === 'lab') body = <LabScreen state={state} nav={nav} />;
   else if (tab === 'today') body = <TodayScreen state={state} nav={nav} />;
   else if (tab === 'signals') body = <SignalsScreen state={state} nav={nav} kind={sig} onKind={changeSig} />;
   else if (tab === 'sectors') body = <SectorsScreen state={state} nav={nav} />;

@@ -758,3 +758,30 @@ button.todo-row { cursor: pointer; }
 /* 成績の一覧: 長い社名は折り返して、判定の印が欠けないように */
 .tr-recent .tr-rrow:not(.tr-head) .tr-name { display: block; white-space: normal; overflow: visible; min-width: 0; line-height: 1.6; }
 .tr-recent .tr-name > .badge, .tr-recent .tr-name > .strict-tag { display: inline-flex; margin-left: 4px; white-space: nowrap; }
+
+/* 検証ページ */
+.lab-link { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 56px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.lab-link > span:first-child { display: flex; flex-direction: column; gap: 2px; }
+.lab-none { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 18px 0 14px; }
+.lab-row { padding: 12px 0; border-top: 1px solid var(--line); }
+.card-head + .lab-row { border-top: 0; padding-top: 4px; }
+.lab-main { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.lab-main > span:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lab-btns { display: flex; gap: 8px; margin-top: 10px; }
+.lab-btns .btn { flex: 1; min-height: 44px; margin: 0; }
+.lab-btns .btn[aria-pressed='true'] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, var(--surface)); color: var(--accent); font-weight: 700; }
+.lab-why { width: 100%; min-height: 40px; margin-top: 8px; padding: 8px 10px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: var(--surface2); color: var(--ink); font: inherit; font-size: 16px; }
+.lab-table { margin: 10px 0 8px; }
+.lab-table .tr-row { grid-template-columns: minmax(0, 1fr) 58px 76px 72px; }
+.lab-log { display: flex; flex-direction: column; }
+.lab-log button { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0; border: 0; border-top: 1px solid var(--line); background: none; color: var(--ink); font: inherit; font-size: 0.84rem; text-align: left; cursor: pointer; }
+.lab-log button:first-child { border-top: 0; }
+.lab-log-n { min-width: 0; }
+.lab-log-w { display: block; }
+.lab-log-r { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.lab-tag { margin-left: 6px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font-size: 0.68rem; white-space: nowrap; }
+.lab-tag[data-yes='true'] { border-color: var(--accent); color: var(--accent); }
+.lab-rules summary { min-height: 32px; font-size: 0.84rem; font-weight: 600; cursor: pointer; }
+.lab-rules dl { margin: 8px 0 0; font-size: 0.8rem; line-height: 1.6; }
+.lab-rules dt { margin-top: 10px; color: var(--muted); font-size: 0.72rem; font-weight: 700; }
+.lab-rules dd { margin: 0; }
