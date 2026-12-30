@@ -36,6 +36,13 @@ CAUTION_EXIT = -0.045       # 要注意を続ける: 個別要因がこれ以下
 STRICT_R20 = -0.10          # 厳選: 20 日の下げがこれ以下
 STRICT_R5 = -0.03           # 厳選: 直近 5 日の下げがこれ以下（まだ下げている）
 
+# 相場の段階（日経平均の 1 年高値からの下げ）。1965〜2026 年の検証は docs/DESIGN.md の「相場の段階」を参照
+PHASE_WATCH = -0.10         # 警戒: ここで買っても、いつ買っても同じくらいの成績だった
+PHASE_SHOCK = -0.15         # ショック: ここから分けて買うと、1 年後の勝率が高かった
+PHASE_DEEP = -0.25          # 深い下げ: 長い下げ相場の入り口のことがあり、成績が落ちた
+PHASE_END = -0.03           # 高値からここまで戻ったら、その回の下げは終わり
+PHASE_BACK = 0.05           # いちばん深いところからこれ以上戻ったら「戻り途中」
+
 # 初動候補（上がり始め）。docs/DESIGN.md の「7. 初動候補」を参照
 RISE_NEAR_HIGH = -0.03      # 必須: 60 日高値からこれ以内（高値圏）
 RISE_MAX_EXT = 0.15         # 必須: 50 日線からの上離れがこれ以下（上がりすぎていない）
@@ -325,6 +332,33 @@ def analyze(watch: list[dict], closes: dict[str, pd.Series] | None, market: pd.S
         })
 
     return {"stocks": stocks, "sectors": sector_out}
+
+
+def market_phase(s: pd.Series) -> dict | None:
+    """指数が 1 年高値からどれだけ下げているかと、相場の段階。
+
+    key: calm 平時 / watch 警戒 / shock ショック / deep 深い下げ / back 戻り途中（この回の底の深さで決める）
+    low はこの回の下げでいちばん深かったところ。検証で良かったのは「初めて届いたとき」なので、
+    底からもう戻っている途中は、同じ下げ幅でも買い始めの合図にしない。"""
+    s = s.dropna()
+    d = (s / s.rolling(250, min_periods=60).max() - 1).dropna()
+    if d.empty:
+        return None
+    now, low, back = float(d.iloc[-1]), 0.0, False
+    for x in d.to_numpy():
+        if x > PHASE_END:
+            low, back = float(x), False      # 高値の近くまで戻った。次の下げは新しい回
+        elif x < low:
+            low, back = float(x), False      # 底を更新
+        elif x - low >= PHASE_BACK:
+            back = True                      # 一度戻り始めたら、底を更新するまで「戻り途中」（境目で毎日入れ替わらないように）
+    if low > PHASE_WATCH:
+        key = "calm"
+    elif back:
+        key = "back"
+    else:
+        key = "deep" if low <= PHASE_DEEP else "shock" if low <= PHASE_SHOCK else "watch"
+    return {"key": key, "dd": _f(now), "low": _f(low)}
 
 
 def market_block(name: str, s: pd.Series, idx: pd.Index) -> dict:

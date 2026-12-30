@@ -420,7 +420,8 @@ def main() -> None:
         "asof": asof,
         "dates": [d.strftime("%Y-%m-%d") for d in idx],
         # bench＝要因分解・判定の物差し（topix。取れなかった日だけ n225）
-        "market": {"n225": n225, "topix": topix_block, "intraday": intraday, "bench": bench_name},
+        "market": {"n225": n225, "topix": topix_block, "intraday": intraday, "bench": bench_name,
+                   "phase": analysis.market_phase(market)},
         "sectors": res["sectors"],
         "stocks": res["stocks"],
         "events": schedule,
